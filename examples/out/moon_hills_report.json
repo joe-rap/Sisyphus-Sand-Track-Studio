@@ -1,0 +1,28 @@
+{
+ "points": 1285,
+ "start_rho": 1.0,
+ "end_rho": 1.0,
+ "type": "1->1",
+ "endpoints_ok": true,
+ "rho_in_range": true,
+ "points_ok": true,
+ "path_length_m": 6.1,
+ "max_dev_mm": 0.59,
+ "unparseable_lines": 0,
+ "ok": true,
+ "name": "moon_hills",
+ "file_kb": 21.5,
+ "estimate": "Estimated time on your speed, Erase = 55:37: 0:08:54",
+ "estimate_s": 534,
+ "address": "http://sisyphus.local",
+ "method": "trace",
+ "ripple_share": 0.36970089495996233,
+ "connectors_mm": [
+  11.0,
+  67.4,
+  6.1
+ ],
+ "endpoint": "rim",
+ "texture": "bold",
+ "ask_texture": true
+}

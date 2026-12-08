@@ -1,0 +1,30 @@
+{
+ "points": 3174,
+ "start_rho": 1.0,
+ "end_rho": 0.0,
+ "type": "1->0",
+ "endpoints_ok": true,
+ "rho_in_range": true,
+ "points_ok": true,
+ "path_length_m": 24.1,
+ "max_dev_mm": 0.62,
+ "unparseable_lines": 0,
+ "ok": true,
+ "name": "portal",
+ "file_kb": 52.0,
+ "estimate": "Estimated time on your speed, Erase = 55:37: 0:53:03",
+ "estimate_s": 3183,
+ "address": "http://sisyphus.local",
+ "method": "rings",
+ "ripple_share": 0.9,
+ "connectors_mm": [
+  5.2
+ ],
+ "frame": [
+  601.3139522831177,
+  620.0571936254095,
+  512.9804205946339
+ ],
+ "texture": "bold",
+ "ask_texture": true
+}

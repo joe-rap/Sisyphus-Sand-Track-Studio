@@ -1,0 +1,23 @@
+{
+ "points": 764,
+ "start_rho": 0.0,
+ "end_rho": 1.0,
+ "type": "0->1",
+ "endpoints_ok": true,
+ "rho_in_range": true,
+ "points_ok": true,
+ "path_length_m": 30.8,
+ "max_dev_mm": 0.62,
+ "unparseable_lines": 0,
+ "ok": true,
+ "name": "wave_spiral",
+ "file_kb": 13.1,
+ "estimate": "Estimated time on your speed, Erase = 55:37: 0:20:46",
+ "estimate_s": 1246,
+ "address": "http://sisyphus.local",
+ "method": "wave_spiral",
+ "ripple_share": 0.0,
+ "connectors_mm": [],
+ "texture": "bold",
+ "ask_texture": false
+}

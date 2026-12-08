@@ -1,0 +1,23 @@
+{
+ "points": 169,
+ "start_rho": 1.0,
+ "end_rho": 1.0,
+ "type": "1->1",
+ "endpoints_ok": true,
+ "rho_in_range": true,
+ "points_ok": true,
+ "path_length_m": 9.9,
+ "max_dev_mm": 0.62,
+ "unparseable_lines": 0,
+ "ok": true,
+ "name": "rose_7",
+ "file_kb": 2.8,
+ "estimate": "Estimated time on your speed, Erase = 55:37: 0:21:43",
+ "estimate_s": 1303,
+ "address": "http://sisyphus.local",
+ "method": "rose",
+ "ripple_share": 0.0,
+ "connectors_mm": [],
+ "texture": "bold",
+ "ask_texture": false
+}
