@@ -11,15 +11,16 @@ the upload link. Built and calibrated on a real 36" Sisyphus Metal Coffee Table.
 
 **Trust:** the scripts only read input files and write output files. No network calls,
 no telemetry, no obfuscated code. Dependencies: numpy, scipy, opencv-python-headless,
-pillow, scikit-image, matplotlib, svgelements (only for SVG input).
+pillow, scikit-image, matplotlib, Hershey-Fonts (single-stroke lettering), svgelements
+(only for SVG input).
 
 ## 0. Setup (once per session)
 
 1. **Find the scripts.** They are in this skill's `scripts/` folder
-   (`sandtrack.py`, `methods.py`, `make_track.py`). If this skill was saved without its
+   (`sandtrack.py`, `methods.py`, `lettering.py`, `make_track.py`). If this skill was saved without its
    folder, get them from https://github.com/joe-rap/Sisyphus-Sand-Track-Studio. Copy them
    into the working directory; run them from there.
-2. **Install what's missing:** `pip install numpy scipy opencv-python-headless pillow scikit-image matplotlib svgelements`
+2. **Install what's missing:** `pip install numpy scipy opencv-python-headless pillow scikit-image matplotlib Hershey-Fonts svgelements`
    (add `--break-system-packages` where pip requires it).
 3. **Settings.** Use, in order: values the user gives in chat → a `settings.json` next
    to the scripts → defaults. Pass them as flags (`--address`, `--erase-time`,
@@ -35,7 +36,9 @@ pillow, scikit-image, matplotlib, svgelements (only for SVG input).
 |---|---|
 | Image / photo / scan | Look at it. Decide what must survive (subject, figure, horizon). |
 | SVG | Use `--svg` (traced as line art). |
-| Words to write | `--text "..."` (short; ≤ ~10 characters per line reads best). |
+| Words to write | `--text "..."` (use `\n` for more lines; ≤ ~10 characters per line reads best). Follow **section 4 (Text)**. |
+| Words around a picture (badge, party sign, gift) | `--ring-top` / `--ring-bottom` with an optional centre `--image/--svg/--text`. Follow **section 4 (Text)**. |
+| A silhouette that should read as solid (map, logo-free icon, animal shape) | `--method fill` (or `--centre-style fill` inside a badge). |
 | A described idea ("a moon over waves", "something hypnotic") | Make **2–3 small concept previews** first: parametric patterns (`--pattern rose|spirograph|wave_spiral`, or your own maths) or an image/SVG you draw with code. Show them; let the user pick before building a long track. |
 
 ## 2. Choose the method
@@ -46,9 +49,11 @@ pillow, scikit-image, matplotlib, svgelements (only for SVG input).
 | Photos, tonal art, big light/dark shapes | `spiral` | 0→1 | One spiral that ripples where there is ink. Fastest rich method. |
 | Tunnels, portals, eyes, tree rings, anything concentric | `rings` | 1→0 | Rippled rings follow the subject's own outline, then a solid rippled core ending exactly at the centre. |
 | Horizontal subjects (water, horizons) | `rows` | 1→1 | Beautiful but **slow** (straight rows are in/out-heavy). Offer `spiral` as the faster alternative. |
+| Solid silhouettes (maps, icons, shapes that should read filled in) | `fill` | 0→1 | Back-and-forth rows one groove apart plough the whole shape; moves between rows run along its outline, which is traced last so the edge stays crisp. |
+| Text | `--text`, `--ring-top/--ring-bottom` | 1→1 / 0→1 | Single-stroke lettering, see section 4 (Text). |
 | Geometry / generative | `--pattern` or custom maths | varies | Roses and spirographs are very fast. |
 
-`--method auto` picks between `trace` and `spiral` only; choose `rings`/`rows` yourself.
+`--method auto` picks between `trace` and `spiral` only; choose `rings`/`rows`/`fill` yourself.
 
 ## 3. The sand language and hard rules
 
@@ -78,7 +83,51 @@ python make_track.py --image IN.png --method spiral --out out [--fit contain|cov
        [--center FX FY] [--zoom Z] [--rotate DEG] [--polarity auto|dark|light]
        [--texture bold|fine|both] [--address URL] [--erase-time MM:SS] [--speed-label "~27%"]
 python make_track.py --svg IN.svg | --text "WORDS" | --pattern rose --k 7
+python make_track.py --image IN.png --method fill [--fill-mm 4.8]
+python make_track.py [--image IN.png --centre-style fill|trace --centre-radius 0.6] \
+       --ring-top "TOP" --ring-bottom "BOTTOM" [--ring-arc 170] [--ring-inner-mm 270]
 ```
+
+### Text (always, for any words in a track)
+
+Text is the easiest thing to make unreadable in sand. These rules are built into
+`lettering.py`; keep them when writing custom code too.
+
+- **Single-stroke font only.** Letters are drawn with a plotter font (Hershey
+  "futural"), one clean line per stroke. Never thin a bold outline font down to a
+  centre line: the letters turn into blobs.
+- **Size:** cap height **≥ 35 mm** (aim 40–50 mm on a 36" table; the report gives
+  `cap_height_mm` and a `warning` below 35). Uppercase reads best. If a line is too
+  long to reach that size, shorten it or split it into lines; say so before building.
+- **One continuous path without stray lines:** letters stand **10 mm above a guide
+  rail** (a ruled baseline for straight text, a ring for curved text). Letters with a
+  foot (A, E, H, L, T …) get one short stub down to the rail; round letters (O, U, C,
+  G, S …) join their neighbour at the baseline like joined-up print (a stub under an O
+  reads as Q); a comma's tail runs on to the rail. Never let a letter's own stroke sit
+  on the rail: E turns into F and L into I.
+- **Clearance:** ≥ 14 mm between letter tops and any other line, or they merge.
+- **Dots** (! ? i : ;) are tiny double loops; the ball turns them into a round dot.
+- **Curved text (badges):** `--ring-top` reads clockwise across the top, standing on the
+  inner ring; `--ring-bottom` reads left to right along the bottom, tops toward the
+  centre. The band sits as far out as the table allows (more arc = bigger letters), the
+  top line spans ≤ 170° (`--ring-arc`) so the end letters are not turned sideways, and
+  stars fill the gaps at the sides. The rings and the moves in and out are concentric,
+  erase-style spirals, so they melt into the Erase background.
+- **Expect** strokes that run around the circle (T bars, tops of A, E bars on the curved
+  lines) to look fainter than strokes pointing at the centre, because they lie
+  alongside the Erase grooves. Suggest table lights on.
+- **Check text at high resolution:** render `sandtrack.preview(..., px=2800)` and crop
+  the lettering; the standard preview is too small to judge rotated letters.
+
+```
+python make_track.py --text "HAPPY\nBIRTHDAY!"
+python make_track.py --image map.png --centre-style fill --ring-top "STARLIGHT CINEMA" --ring-bottom "MOVIE NIGHT!"
+python make_track.py --ring-top "TOP LINE" --ring-bottom "BOTTOM LINE"          # lettering only
+```
+
+In custom scripts: `lettering.text_track`, `lettering.ring_tour`, `lettering.fill_rows`,
+`lettering.badge(centre_path, ring, info)` (centre path must start at rho 0 and end at its
+farthest point; `fill_rows` and `to_farthest` already do that).
 
 For a **signature piece** (the user's own art, a gift, anything that must hold a small
 key detail), write a short custom design script instead: import `methods` and
@@ -91,6 +140,10 @@ finish with `sandtrack.finish(name, xy, outdir, meta=...)`. Same checks, same ou
 1. The report says `"ok": true`.
 2. **Look at `<name>_preview.png` yourself** next to the source. Does the subject read?
    Is anything important lost? Any stray connector? Fix and rebuild before showing.
+   For text, also check a high-resolution crop (section 4, Text) and every letter:
+   E vs F, L vs I, T bars, O vs Q, dots present.
+   The preview has no Erase background, so erase-style spirals look darker there than
+   they will in sand.
 3. Run time: if over ~2 hours, say so and offer a faster variant (bold texture,
    `spiral` instead of `rows`, fewer rings, smaller rippled area).
 

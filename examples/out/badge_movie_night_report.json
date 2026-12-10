@@ -1,0 +1,31 @@
+{
+ "points": 1701,
+ "start_rho": 0.0,
+ "end_rho": 1.0,
+ "type": "0->1",
+ "endpoints_ok": true,
+ "rho_in_range": true,
+ "points_ok": true,
+ "path_length_m": 54.5,
+ "max_dev_mm": 0.62,
+ "unparseable_lines": 0,
+ "ok": true,
+ "name": "badge_movie_night",
+ "file_kb": 29.4,
+ "estimate": "Estimated time on your speed, Erase = 55:37: 0:52:58",
+ "estimate_s": 3178,
+ "address": "http://sisyphus.local",
+ "method": "badge (fill (rows) + lettering ring)",
+ "ripple_share": 0.0,
+ "connectors_mm": [
+  11.2
+ ],
+ "r_in": 0.7803468208092486,
+ "r_out": 0.9479768786127167,
+ "cap_height_mm": 34.0,
+ "arc_top_deg": 87,
+ "arc_bottom_deg": 83,
+ "warning": "letters are 34 mm tall; shorten the top line for bigger letters.",
+ "texture": "bold",
+ "ask_texture": false
+}

@@ -61,7 +61,16 @@ def portal(path):
     im.save(path)
 
 
-SOURCES = {"moon_hills.png": line_art, "yin_yang.png": yin_yang, "portal.png": portal}
+def crescent(path):
+    """Solid silhouette, two islands: crescent moon + star (tests fill + badge)."""
+    W = 1000; im = Image.new("L", (W, W), 0); d = ImageDraw.Draw(im)
+    d.ellipse((150, 150, 850, 850), fill=255); d.ellipse((330, 90, 990, 750), fill=0)
+    d.polygon([(760 + (110 if i % 2 == 0 else 45) * math.sin(i * math.pi / 5),
+                640 - (110 if i % 2 == 0 else 45) * math.cos(i * math.pi / 5)) for i in range(10)], fill=255)
+    im.save(path)
+
+
+SOURCES = {"moon_hills.png": line_art, "yin_yang.png": yin_yang, "portal.png": portal, "crescent.png": crescent}
 JOBS = [
     ("moon_hills", ["--image", "src/moon_hills.png", "--method", "trace"]),
     ("yin_yang", ["--image", "src/yin_yang.png", "--method", "spiral"]),
@@ -70,6 +79,10 @@ JOBS = [
     ("spirograph_5_3", ["--pattern", "spirograph", "--R", "5", "--r", "3", "--d", "5"]),
     ("wave_spiral", ["--pattern", "wave_spiral", "--k", "7"]),
     ("text_sisyphus", ["--text", "SISYPHUS"]),
+    ("text_two_lines", ["--text", "HAPPY\\nBIRTHDAY!"]),
+    ("crescent_fill", ["--image", "src/crescent.png", "--method", "fill"]),
+    ("badge_movie_night", ["--image", "src/crescent.png", "--centre-style", "fill",
+                           "--ring-top", "STARLIGHT CINEMA", "--ring-bottom", "MOVIE NIGHT!"]),
 ]
 
 

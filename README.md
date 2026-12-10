@@ -40,7 +40,8 @@ lines, and every run time is measured with a stopwatch on a real table, not gues
 You describe or drop in an image. Claude:
 
 1. Picks the right drawing method for it: line tracing, a rippled spiral, shaped rings,
-   rows, or geometric patterns.
+   rows, solid fills, geometric patterns, or clean single-stroke lettering (straight or
+   curved around a picture, like a badge).
 2. Builds a `.thr` track and checks it against the table's rules.
 3. Shows a preview of how the finished sand will look.
 4. Tells you the **real** run time at your table's speed.
@@ -52,7 +53,7 @@ results and stopwatch timings, not guesses.
 ## What this skill does and doesn't do
 
 - ✅ Reads the image, SVG, or text you give it and writes track files, previews, and a report.
-- ✅ Plain, readable Python: three short scripts in `scripts/`.
+- ✅ Plain, readable Python: four short scripts in `scripts/`.
 - ❌ Makes **no network calls**: no telemetry, no uploads, nothing sent anywhere.
 - ❌ Doesn't touch your table. You upload the finished file yourself.
 - ❌ No encoded or obfuscated code, and no binaries.
@@ -80,6 +81,7 @@ Ask Claude things like:
 
 - "Turn this drawing into a Sisyphus track" (attach the image)
 - "Make a track of the word *SOLSTICE*"
+- "A badge: a filled moon in the middle, *STARLIGHT CINEMA* across the top, *MOVIE NIGHT!* along the bottom"
 - "Something hypnotic with seven petals, under 30 minutes"
 - "Make it fine instead of bold" / "Rotate it 90°"
 
@@ -118,8 +120,18 @@ calibration.
 - **Hard rules:** every track starts and ends exactly at the center or the rim. No new
   connector lines are drawn across calm sand; dead ends are retraced instead. The ball
   never goes past the rim, and files stay under 25,000 points.
+- **Text:** letters are drawn with a single-stroke plotter font, at least 35 mm tall,
+  standing just above a guide rail so the ball writes every word in one pass without
+  stray lines. Round letters join their neighbours like joined-up print; dots become
+  round blobs. See `SKILL.md`, section 4 (Text).
 - **Run time:** spinning and in-and-out motion are separate speeds. The app's own
   countdown can overstate ripple-heavy tracks by about 2.4×, so trust the skill's estimate.
+
+## What's new
+
+**v1.1 (Dec 2026): legible text, solid fills, badges.** Text now uses a single-stroke
+plotter font sized for sand, curved text rings frame a centre picture, and silhouettes
+can be filled solid. Full notes in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Help improve the timing model
 
@@ -137,10 +149,12 @@ and the model will get better for everyone.
 ```
 SKILL.md                    instructions Claude follows
 scripts/sandtrack.py        geometry, simplifier, checks, preview, run-time model, export
-scripts/methods.py          trace / spiral / rings / rows / SVG / text / patterns
+scripts/methods.py          trace / spiral / rings / rows / SVG / patterns
+scripts/lettering.py        single-stroke text, curved text rings, solid fills, badges
 scripts/make_track.py       one-command CLI
 examples/build_examples.py  rebuilds the generic examples (also the regression test)
 settings.example.json
+CHANGELOG.md                what changed, version by version
 ```
 
 ## Credits & license

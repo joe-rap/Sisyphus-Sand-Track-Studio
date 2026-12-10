@@ -1,0 +1,27 @@
+{
+ "points": 497,
+ "start_rho": 1.0,
+ "end_rho": 1.0,
+ "type": "1->1",
+ "endpoints_ok": true,
+ "rho_in_range": true,
+ "points_ok": true,
+ "path_length_m": 7.5,
+ "max_dev_mm": 0.6,
+ "unparseable_lines": 0,
+ "ok": true,
+ "name": "text_two_lines",
+ "file_kb": 8.4,
+ "estimate": "Estimated time on your speed, Erase = 55:37: 0:12:18",
+ "estimate_s": 738,
+ "address": "http://sisyphus.local",
+ "method": "text (single-stroke)",
+ "ripple_share": 0.0,
+ "connectors_mm": [
+  9.2
+ ],
+ "endpoint": "rim",
+ "cap_height_mm": 68.8,
+ "texture": "bold",
+ "ask_texture": false
+}

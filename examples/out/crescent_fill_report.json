@@ -1,0 +1,25 @@
+{
+ "points": 1188,
+ "start_rho": 0.0,
+ "end_rho": 1.0,
+ "type": "0->1",
+ "endpoints_ok": true,
+ "rho_in_range": true,
+ "points_ok": true,
+ "path_length_m": 46.1,
+ "max_dev_mm": 0.62,
+ "unparseable_lines": 0,
+ "ok": true,
+ "name": "crescent_fill",
+ "file_kb": 21.0,
+ "estimate": "Estimated time on your speed, Erase = 55:37: 1:01:51",
+ "estimate_s": 3711,
+ "address": "http://sisyphus.local",
+ "method": "fill (rows)",
+ "ripple_share": 0.0,
+ "connectors_mm": [
+  18.1
+ ],
+ "texture": "bold",
+ "ask_texture": false
+}

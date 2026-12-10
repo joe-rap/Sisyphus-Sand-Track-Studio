@@ -5,3 +5,4 @@ pillow
 scikit-image
 matplotlib
 svgelements
+Hershey-Fonts
