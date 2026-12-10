@@ -3,5 +3,6 @@
   "erase_time": "55:37",
   "speed_label": "",
   "sand_radius_mm": 346,
-  "texture": "ask"
+  "texture": "ask",
+  "fill": "ask"
 }

@@ -24,5 +24,6 @@
  ],
  "endpoint": "rim",
  "texture": "bold",
- "ask_texture": true
+ "ask_texture": true,
+ "ask_fill": false
 }

@@ -92,7 +92,7 @@ def main():
         fn(os.path.join(SRC, n))
     fails, reps = 0, []
     for name, args in JOBS:
-        res = subprocess.run([sys.executable, MAKE, *args, "--name", name, "--out", "out", "--texture", "bold"],
+        res = subprocess.run([sys.executable, MAKE, *args, "--name", name, "--out", "out", "--texture", "bold", "--fill-style", "wavy"],
                              capture_output=True, text=True)
         rep = json.load(open(os.path.join(OUT, name + "_report.json")))
         reps.append(rep)

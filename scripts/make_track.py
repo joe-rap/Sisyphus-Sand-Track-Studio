@@ -41,30 +41,35 @@ def _source_ink(args):
 
 
 def _centre(args):
-    """Centre design for a badge: a path from rho 0 to its farthest point, or None."""
+    """Centre design for a badge: a path from its farthest point in to rho 0, or None."""
     cr = args.centre_radius
     if args.text:
-        xy, meta = L.text_track(args.text.replace("\\n", "\n"), centre_radius=cr, endpoint="centre")
-        return np.vstack([xy[:1], L.to_farthest(xy[1:-1])]), meta
+        xy, meta = L.text_track(args.text.replace("\\n", "\n"), centre_radius=cr, style=args.letter_style,
+                                wrap=not args.no_wrap)
+        return xy[::-1], meta
     if not (args.image or args.svg):
         return None, {}
     ink = _source_ink(args)
     f = M.frame_auto(ink, "contain", fill=0.985, center=tuple(args.center) if args.center else None, zoom=args.zoom)
     frame = M.Frame(f.cx, f.cy, f.R / cr)
     if args.centre_style == "fill":
-        return L.fill_rows(L.mask_polygons(ink, frame), row_mm=args.fill_mm)
+        return L.fill_inward(L.mask_polygons(ink, frame), style=args.fill_style)
     xy, meta = M.trace(ink, frame, hatch=not args.no_hatch, endpoint="centre")
-    return np.vstack([xy[:1], L.to_farthest(xy[1:-1])]), meta
+    return np.vstack([xy[:1], L.to_farthest(xy[1:-1])])[::-1], meta
 
 
 def build(args, texture):
     if args.ring_top or args.ring_bottom:
         centre, meta = _centre(args)
         ring, info = L.ring_tour(args.ring_top or "", args.ring_bottom or "", r_in_mm=args.ring_inner_mm,
-                                 top_arc_deg=args.ring_arc)
+                                 top_arc_deg=args.ring_arc, style=args.letter_style, upper=not args.keep_case,
+                                 start="outer", end="in" if centre is not None else "far")
         meta = dict(meta)
         meta["connectors_mm"] = list(meta.get("connectors_mm", [])) + info.pop("connectors_mm")
-        meta.update({"method": f"badge ({meta.get('method', 'text ring only')} + lettering ring)", **info})
+        for k in ("fail", "warning"):
+            if k in meta and k in info:
+                info.pop(k)
+        meta.update({"method": f"badge ({meta.get('method', 'text ring only')} + lettering ring)", "tol_mm": 0.2, **info})
         return L.badge(centre, ring, info), meta
     if args.pattern:
         fn = {"rose": lambda: M.rose(k=args.k),
@@ -72,7 +77,9 @@ def build(args, texture):
               "wave_spiral": lambda: M.wave_spiral(petals=args.k)}[args.pattern]
         return fn()
     if args.text and args.method in ("auto", "trace"):
-        return L.text_track(args.text.replace("\\n", "\n"))
+        xy, meta = L.text_track(args.text.replace("\\n", "\n"), style=args.letter_style, wrap=not args.no_wrap)
+        meta["tol_mm"] = 0.2
+        return xy, meta
     if args.image or args.svg:
         ink = _source_ink(args)
     else:
@@ -85,8 +92,9 @@ def build(args, texture):
         xy, meta = M.rings(ink, texture=texture, n_rings=args.rings, center=center)
     elif method == "fill":
         frame = M.frame_auto(ink, args.fit, fill=0.955, center=center, zoom=args.zoom)
-        xy, meta = L.fill_rows(L.mask_polygons(ink, frame), row_mm=args.fill_mm)
-        xy = np.vstack([xy, L._calm_spiral(xy[-1], 1.0)])          # carry on to the rim, no line
+        xy, meta = L.fill_inward(L.mask_polygons(ink, frame), style=args.fill_style)
+        xy = np.vstack([L._calm_spiral(xy[0], 1.0)[::-1], xy])     # from the rim in, no line
+        meta["tol_mm"] = 0.2
     else:
         fill = 0.985 if method == "trace" else 0.955
         frame = M.frame_auto(ink, args.fit, fill=fill, center=center, zoom=args.zoom)
@@ -103,7 +111,10 @@ def slug(s):
     return re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_")[:48] or "track"
 
 
-def compare_sheet(reps, outdir, name):
+FILL_NOTE = {"wavy": "wavy rows, 8 mm apart", "straight": "straight rows, 4.8 mm apart"}
+
+
+def compare_sheet(reps, outdir, name, kind="texture"):
     from PIL import Image, ImageDraw, ImageFont
     T, pad = 560, 20
     sheet = Image.new("RGB", (2 * T + 3 * pad, T + 90), "#14120e")
@@ -119,11 +130,14 @@ def compare_sheet(reps, outdir, name):
         crop = im.crop((int(w * .2), int(w * .2), int(w * .8), int(w * .8))).resize((T, T), Image.LANCZOS)
         x = pad + i * (T + pad)
         sheet.paste(crop, (x, pad))
-        kind = {"trace": "hatch", "rings": "rings", "rows": "rows"}.get(rep.get("method"), "spiral")
-        wave = "~%d mm waves" % round(M.LAMBDA[kind] * M.TEXTURE_SCALE[tex])
+        if kind == "fill":
+            note = FILL_NOTE[tex]
+        else:
+            k = {"trace": "hatch", "rings": "rings", "rows": "rows"}.get(rep.get("method"), "spiral")
+            note = "~%d mm waves" % round(M.LAMBDA[k] * M.TEXTURE_SCALE[tex])
         d.text((x, T + pad + 8), tex.upper(), fill="#e8dcc0", font=f1)
-        d.text((x, T + pad + 38), f"{wave}  ·  {st.hms(rep['estimate_s'])}", fill="#b9ab8c", font=f2)
-    p = os.path.join(outdir, name + "_texture_compare.png")
+        d.text((x, T + pad + 38), f"{note}  ·  {st.hms(rep['estimate_s'])}", fill="#b9ab8c", font=f2)
+    p = os.path.join(outdir, name + f"_{kind}_compare.png")
     sheet.save(p)
     return p
 
@@ -143,7 +157,12 @@ def main():
     ap.add_argument("--rings", type=int, default=9)
     ap.add_argument("--row-mm", type=float, default=8.0); ap.add_argument("--row-angle", type=float, default=0.0)
     ap.add_argument("--no-hatch", action="store_true")
-    ap.add_argument("--fill-mm", type=float, default=4.8, help="row spacing for solid fills (~ groove width)")
+    ap.add_argument("--fill-style", default=None, choices=["wavy", "straight", "both"],
+                    help="solid fills: wavy rows (most distinct, default) or straight rows; both = build a comparison")
+    ap.add_argument("--letter-style", default="rail", choices=["rail", "stilts"],
+                    help="rail: letters stand on the guide line; stilts: every letter 12 mm above it on a stem")
+    ap.add_argument("--no-wrap", action="store_true", help="keep long text on the lines given")
+    ap.add_argument("--keep-case", action="store_true", help="do not upper-case ring text")
     lt = ap.add_argument_group("badge: curved lettering around a centre design")
     lt.add_argument("--ring-top", help="text across the top, reads clockwise")
     lt.add_argument("--ring-bottom", help="text across the bottom, reads left to right")
@@ -167,25 +186,43 @@ def main():
     base = a.name or slug(os.path.splitext(os.path.basename(a.image or a.svg or ""))[0] or a.text or a.pattern
                          or a.ring_top or a.ring_bottom)
     texture = a.texture or (st.SET["texture"] if st.SET["texture"] in ("bold", "fine") else "bold")
-    textures = ["fine", "bold"] if texture == "both" else [texture]
+    uses_fill = a.method == "fill" or bool((a.ring_top or a.ring_bottom) and a.centre_style == "fill"
+                                           and (a.image or a.svg))
+    fill_set = st.SET.get("fill", "ask")
+    ask_fill = uses_fill and a.fill_style is None and fill_set not in ("wavy", "straight")
+    if a.fill_style is None:
+        a.fill_style = fill_set if fill_set in ("wavy", "straight") else "wavy"
+    if uses_fill and a.fill_style == "both":
+        kind, variants = "fill", ["wavy", "straight"]
+    else:
+        kind, variants = "texture", (["fine", "bold"] if texture == "both" else [texture])
 
     reps = []
-    for tex in textures:
+    for v in variants:
+        if kind == "fill":
+            a.fill_style = v
+        tex = texture if kind == "fill" else v
         xy, meta = build(a, tex)
-        name = base if len(textures) == 1 else f"{base}_{tex}"
+        name = base if len(variants) == 1 else f"{base}_{v}"
         meta["texture"] = tex
-        rep = st.finish(name, xy, a.out, rotate_deg=a.rotate, meta=meta)
-        reps.append((tex, rep))
+        rep = st.finish(name, xy, a.out, rotate_deg=a.rotate, tol_mm=meta.pop("tol_mm", 0.5), meta=meta)
+        if rep.get("fail"):
+            rep["ok"] = False
+        if rep["type"].startswith("0") and rep.get("method") not in ("spiral",):
+            rep["note"] = ("starts at the centre: after an Erase the ball is at the rim, so the table will draw a "
+                           "line from the rim to the centre before this track unless the track covers it")
+        reps.append((v, rep))
     if len(reps) == 2:
-        reps[0][1]["compare_png"] = compare_sheet(reps, a.out, base)
-    for tex, rep in reps:
+        reps[0][1]["compare_png"] = compare_sheet(reps, a.out, base, kind)
+    for v, rep in reps:
         ask = rep.get("ripple_share", 0) >= ASK_THRESHOLD and st.SET["texture"] == "ask" and len(reps) == 1
         rep["ask_texture"] = bool(ask)
+        rep["ask_fill"] = bool(ask_fill and len(reps) == 1)
         with open(os.path.join(a.out, rep["name"] + "_report.json"), "w") as f:
             json.dump(rep, f, indent=1)
         print(json.dumps({k: rep[k] for k in ("name", "ok", "type", "points", "file_kb", "estimate",
-                                               "ripple_share", "connectors_mm", "cap_height_mm", "ask_texture",
-                                               "warning") if k in rep}))
+                                               "ripple_share", "connectors_mm", "cap_height_mm", "fill_style",
+                                               "ask_texture", "ask_fill", "warning", "fail", "note") if k in rep}))
         print(st.output_block(rep))
         print()
     if not all(r["ok"] for _, r in reps):

@@ -1,28 +1,28 @@
 {
- "points": 310,
+ "points": 362,
  "start_rho": 1.0,
  "end_rho": 1.0,
  "type": "1->1",
  "endpoints_ok": true,
  "rho_in_range": true,
  "points_ok": true,
- "path_length_m": 4.4,
- "max_dev_mm": 0.58,
+ "path_length_m": 4.0,
+ "max_dev_mm": 0.39,
  "unparseable_lines": 0,
  "ok": true,
  "name": "text_sisyphus",
- "file_kb": 5.2,
- "estimate": "Estimated time on your speed, Erase = 55:37: 0:08:54",
- "estimate_s": 534,
+ "file_kb": 5.9,
+ "estimate": "Estimated time on your speed, Erase = 55:37: 0:07:44",
+ "estimate_s": 464,
  "address": "http://sisyphus.local",
  "method": "text (single-stroke)",
- "ripple_share": 0.0,
- "connectors_mm": [
-  10.0,
-  9.4
- ],
- "endpoint": "rim",
  "cap_height_mm": 77.6,
+ "ripple_share": 0.0,
+ "lines": [
+  "SISYPHUS"
+ ],
+ "connectors_mm": [],
  "texture": "bold",
- "ask_texture": false
+ "ask_texture": false,
+ "ask_fill": false
 }

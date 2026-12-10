@@ -22,11 +22,13 @@ import numpy as np
 DEFAULTS = {
     # 36" Sisyphus Metal / Hardwood Coffee Table: 27.25" visible sand -> 346 mm radius
     "sand_radius_mm": 346.0,
-    "groove_mm": 4.6,             # ~ball groove width; erase spacing on the 36" table
+    "groove_mm": 4.7,             # spacing of the Erase grooves (measured from a ruler photo, 36" table)
+    "line_mm": 12.0,              # width of the trough one pass of the ball leaves (measured, ~ball width)
     "address": "http://sisyphus.local",
     "erase_time": "55:37",        # stopwatch time of the factory Erase at YOUR speed
     "speed_label": "",           # optional, e.g. "~27%"
     "texture": "ask",            # ask | bold | fine
+    "fill": "ask",               # ask | wavy | straight (solid fills)
 }
 
 
@@ -252,12 +254,17 @@ def validate(th, r, design_xy=None, max_points=25000, thr_path=None):
 
 
 # ------------------------------------------------------------------ preview
-def preview(path, th, r, title=None, px=1400, ball_smooth_mm=2.5):
-    """Approximate the finished sand: the path is softened the way the ball rounds
-    sharp zigzags, then drawn as a shaded groove ~groove_mm wide."""
+def preview(path, th, r, title=None, px=1400, ball_smooth_mm=2.5, erase=True):
+    """Approximate the finished sand, calibrated against photos of a real 36" table:
+    a fresh Erase leaves fine concentric grooves ~groove_mm apart, and every pass of the
+    ball cuts a trough ~line_mm wide (about the ball's width) with a bright ridge on each
+    side, wiping what was under it. Lines show at full strength whichever way they run
+    (a ring is as visible as a spoke). Passes closer together than line_mm overlap, which
+    is why tight rows read as fine stripes. This is a model, not a photograph."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from matplotlib.collections import LineCollection
     from matplotlib.patches import Circle
     from scipy.ndimage import gaussian_filter1d
     mp = machine_path(th, r, step=mm(0.5))
@@ -270,12 +277,24 @@ def preview(path, th, r, title=None, px=1400, ball_smooth_mm=2.5):
     ax = fig.add_axes([0, 0, 1, 1])
     ax.set_xlim(-1.04, 1.04); ax.set_ylim(-1.04, 1.04); ax.set_aspect("equal"); ax.axis("off")
     fig.patch.set_facecolor("#1a1712")
-    ax.add_patch(Circle((0, 0), 1.0, color="#d8c8a8", zorder=0))
-    lw = SET["groove_mm"] / SET["sand_radius_mm"] * (px / 2.08) * 72 / dpi
-    o = 0.35 * mm(SET["groove_mm"])
-    ax.plot(mp[:, 0] + o, mp[:, 1] - o, color="#f3e9d4", lw=lw * 0.55, solid_capstyle="round", zorder=1)
-    ax.plot(mp[:, 0], mp[:, 1], color="#9c8763", lw=lw * 0.8, solid_capstyle="round", zorder=2)
-    ax.plot(mp[:, 0] - o * 0.3, mp[:, 1] + o * 0.3, color="#7d6a4b", lw=lw * 0.35, solid_capstyle="round", zorder=3)
+    disc = Circle((0, 0), 1.0, color="#b9a987", zorder=0)
+    ax.add_patch(disc)
+    pt = (px / 2.08) * 72 / dpi / SET["sand_radius_mm"]          # points per mm
+    if erase:
+        turns = 1.0 / mm(SET["groove_mm"])
+        u = np.linspace(0, 1, int(turns * 360))
+        ln, = ax.plot(u * np.sin(2 * np.pi * turns * u), u * np.cos(2 * np.pi * turns * u), color="#e6dabd",
+                      lw=0.5 * SET["groove_mm"] * pt, solid_capstyle="round", zorder=0.5)
+        ln.set_clip_path(disc)
+    w = SET.get("line_mm", 12.0)
+    n = 16                                                        # ~8 mm pieces, drawn in path order
+    segs, cols, lws = [], [], []
+    for i in range(0, len(mp) - 1, n):
+        segs += [mp[i:i + n + 1], mp[max(i - 3, 0):i + n + 1]]   # ridge, then trough (overlapping the seam)
+        cols += ["#efe5cd", "#a39069"]; lws += [w * pt, (w - 4.5) * pt]
+    lc = LineCollection(segs, colors=cols, linewidths=lws, capstyle="butt", joinstyle="round", zorder=2)
+    lc.set_clip_path(disc)
+    ax.add_collection(lc)
     ax.add_patch(Circle((0, 0), 1.0, fill=False, ec="#3b3126", lw=3, zorder=4))
     if title:
         ax.text(0, -1.025, title, ha="center", va="top", color="#cbbd9f", fontsize=8)

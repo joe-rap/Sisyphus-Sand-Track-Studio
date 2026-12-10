@@ -1,46 +1,64 @@
 # Changelog
 
-## v1.1 (2026-12-10): legible text, solid fills, badges
+## v1.1 (2026-12-10): legible text, filled shapes, badges, calibrated to real sand
 
-Built after a real job: a watch-party sign whose first version had unreadable lettering.
+Built after a real job (a party sign whose first lettering was unreadable), then
+checked with an independent design review and a **sand test strip**: the same word drawn
+two ways and two fill swatches, photographed with a ruler.
 
-### Text is now always legible
-- **Single-stroke font.** Text is drawn with the Hershey "futural" plotter font: one clean
-  line per stroke. The old approach (bold outline font thinned to a centre line) turned
-  letters into blobs in sand. New dependency: `Hershey-Fonts`.
-- **Sized for sand.** Letters are made as large as the space allows, and the report gives
-  `cap_height_mm` with a `warning` under 35 mm.
-- **No stray lines, no lost strokes.** Letters stand 10 mm above a guide rail. Letters with a
-  foot get one short stub to the rail; round letters join their neighbour at the baseline
-  (a stub under an O reads as a Q); comma tails run on to the rail. Baseline strokes never
-  sit on the rail, so E stays E and L stays L.
-- **Clearance.** At least 14 mm between letter tops and any other line, so T bars and the
-  tops of O no longer merge into guide lines.
-- **Real dots.** Dots on ! ? i : ; are drawn as tiny loops that the ball turns into a
-  round dot (before, they were dropped as specks).
-- **Straight text** (`--text`, `\n` for more lines) stands on ruled baselines that run to
-  the rim, joined along the rim, so every word is drawn in one pass.
+### What the sand test showed (and what changed because of it)
+- **One pass of the ball leaves a trough about 12 mm wide**, not ~5 mm. Erase grooves are
+  4.7 mm apart. The preview now draws 12 mm lines over the Erase grooves and looks like
+  the photos; the detail limit in `SKILL.md` is now ~12 mm.
+- **A line is fully visible whichever way it runs.** A ring does not melt into the Erase
+  grooves, so guide lines are visible parts of the design. Letters standing directly on
+  a visible guide line read best; letters on stems or joined to each other read worse.
+- **Wavy fill rows read as "filled"; straight rows read as fine stripes.** Wavy is the
+  default and the skill asks the user which they want.
+- **The factory Erase ends at the rim.** A track that starts at the centre makes the
+  table draw a long transit line across the fresh sand first. Text, fills and badges now
+  start at the rim, and other centre-start tracks carry a note in their report.
 
-### New: curved text and badges
+### Text
+- **Single-stroke plotter font** (Hershey "futural"), built **in vector**: strokes and
+  guide lines are walked as a graph with drawn lines retraced instead of new ones added
+  (the approach of Sandify's FancyText shape). Straight strokes are straight and corners
+  sharp. New dependency: `Hershey-Fonts`.
+- Letters stand on a ruled baseline or ring. Only letters whose bottom stroke would lie
+  on it (L, E, Z, D, B, 2) have that stroke raised, so E stays E and L stays L.
+- Sized for a 12 mm line: warning under 35 mm cap height, **check fails under 30 mm**;
+  long straight text wraps onto more lines; W and M are drawn wider; the same letter
+  spacing on every line.
+- Punctuation redrawn for the ball: dots are small loops, "!" is a wedge over a dot.
+- `--text` with `\n` for lines; `--no-wrap`, `--keep-case`.
+
+### Curved text and badges
 - `--ring-top` (reads clockwise across the top) and `--ring-bottom` (reads left to right
-  along the bottom, tops toward the centre), with stars in the side gaps.
-- The band sits as far out as the table allows and the top line spans at most 170°
-  (`--ring-arc`), so letters are as big as possible and the end letters are not sideways.
-- Optional centre design: `--image` / `--svg` / `--text`, drawn as line art
-  (`--centre-style trace`) or solid (`--centre-style fill`), sized with `--centre-radius`.
-- Moves between the centre, the lettering and the rim are erase-style spirals, so they melt
-  into the Erase background instead of leaving lines.
+  along the bottom), framed by two rings and tied together by four-point stars.
+- Optional centre design: `--image` / `--svg` / `--text`, as line art or filled
+  (`--centre-style trace|fill`, `--centre-radius`).
+- Track order: rim → lettering → centre design → ends at the centre. The parts are
+  joined by tight erase-style spirals.
 
-### New: solid fills
-- `--method fill`: silhouettes are ploughed with back-and-forth rows one groove apart.
-  Moves between rows run along the outline, which is traced last so the edge stays crisp.
-  Several separate shapes are handled; the short joins between them are reported.
+### Filled shapes
+- `--method fill` with `--fill-style wavy|straight|both`. Rows are laid in strict
+  sequence so the texture is even, then the outline is traced once so the edge is crisp
+  (fixes a bug that left half the outline undrawn on some shapes).
+- `--fill-style both` builds `<name>_fill_compare.png`; the report's `ask_fill` tells
+  the assistant to ask "Wavy or straight fill?". `"fill"` in `settings.json` stores a
+  standing choice.
 
-### Docs and checks
-- `SKILL.md` has a new **Text** section with the rules above, and the check step now asks
-  for a high-resolution look at lettering (E/F, L/I, T bars, O/Q, dots).
-- New examples: `text_two_lines`, `crescent_fill`, `badge_movie_night`. All 10 examples
-  pass `examples/build_examples.py`.
+### Checks and docs
+- Fixed: a one- or two-letter ring line produced a scribble that passed the checks.
+- `SKILL.md`: measured sand facts, a Text section, the fill question, the start-at-the-rim
+  rule, and a high-resolution lettering check.
+- New examples: `text_two_lines`, `crescent_fill`, `badge_movie_night`. All 10 pass
+  `examples/build_examples.py`.
+
+### Not yet verified in sand
+- The tight spirals that move between parts of a badge, dots and "!" marks, and the
+  run-time estimate for designs with many straight lines (one loosely timed run came out
+  longer than estimated).
 
 ## v1.0 (2026-12-08): first release
 - Image, SVG, text and pattern input; trace, spiral, rings and rows methods.

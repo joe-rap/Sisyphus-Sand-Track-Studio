@@ -19,5 +19,7 @@
  "ripple_share": 0.0,
  "connectors_mm": [],
  "texture": "bold",
- "ask_texture": false
+ "note": "starts at the centre: after an Erase the ball is at the rim, so the table will draw a line from the rim to the centre before this track unless the track covers it",
+ "ask_texture": false,
+ "ask_fill": false
 }

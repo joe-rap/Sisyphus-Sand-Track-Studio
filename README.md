@@ -104,6 +104,7 @@ Copy `settings.example.json` to `settings.json`, or just tell Claude these value
 | `speed_label` | Optional label for the estimate line, e.g. `"~27%"`. | empty |
 | `sand_radius_mm` | Visible sand radius. The 36" coffee tables have 27.25" of sand, which is 346 mm. | `346` |
 | `texture` | `ask`, `bold` or `fine` | `ask` |
+| `fill` | Filled shapes: `ask`, `wavy` or `straight` | `ask` |
 
 **Calibrating your speed:** play the factory Erase and time it with a stopwatch, from
 when the ball starts moving to when it stops. Enter that time. That's the whole
@@ -121,17 +122,20 @@ calibration.
   connector lines are drawn across calm sand; dead ends are retraced instead. The ball
   never goes past the rim, and files stay under 25,000 points.
 - **Text:** letters are drawn with a single-stroke plotter font, at least 35 mm tall,
-  standing just above a guide rail so the ball writes every word in one pass without
-  stray lines. Round letters join their neighbours like joined-up print; dots become
-  round blobs. See `SKILL.md`, section 4 (Text).
+  standing on a visible guide line so the ball writes every word in one pass without
+  stray lines. See `SKILL.md`, section 4 (Text).
+- **Measured, not guessed:** a test strip photographed with a ruler showed that one pass
+  of the ball leaves a trough about 12 mm wide and that Erase grooves are 4.7 mm apart.
+  The preview and every size rule are built on those numbers.
 - **Run time:** spinning and in-and-out motion are separate speeds. The app's own
   countdown can overstate ripple-heavy tracks by about 2.4×, so trust the skill's estimate.
 
 ## What's new
 
-**v1.1 (Dec 2026): legible text, solid fills, badges.** Text now uses a single-stroke
-plotter font sized for sand, curved text rings frame a centre picture, and silhouettes
-can be filled solid. Full notes in [`CHANGELOG.md`](CHANGELOG.md).
+**v1.1 (Dec 2026): legible text, filled shapes, badges, calibrated to real sand.** Text
+uses a single-stroke plotter font sized for the ball, curved text rings frame a centre
+picture, silhouettes can be filled (wavy or straight rows), and the preview now matches
+photos of a real table. Full notes in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Help improve the timing model
 

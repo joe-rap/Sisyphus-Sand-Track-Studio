@@ -2,24 +2,27 @@
 
 Sisyphus-Sand-Track-Studio, MIT License, (c) 2026 Joe Rap (github.com/joe-rap)
 
-Why this exists: bold outline fonts thinned to a centre line turn into blobs in sand.
-Text here is drawn with a single-stroke plotter font (Hershey "futural"): every letter is
-the same clean line a pen plotter would draw, so the ball writes it exactly once.
+Text is drawn with a single-stroke plotter font (Hershey "futural"): every letter is the
+clean line a pen plotter would draw, so the ball writes it exactly once. Everything here
+is built in vector (no rasterising): the letter strokes and their guide rails are sampled
+every 0.5 mm, welded where they touch, and walked as one continuous path that retraces
+drawn lines instead of adding new ones. (Treating the lettering as a graph and walking it
+with little retracing follows the approach of Sandify's FancyText shape; Sandify is MIT.)
 
-What is in here
-  text_track(text)                 straight text (multi-line), sized for legibility
-  ring_tour(top, bottom)           curved text on two guide rings (top reads clockwise,
-                                   bottom reads left-to-right with tops toward the centre)
-  fill_rows(polygons)              solid fill of silhouettes with back-and-forth rows
-  mask_polygons(ink, frame)        outlines of a mask as table-space polygons
-  badge(centre_xy, ring)           stitch a centre design and a text ring into one track
-                                   with no connector lines (erase-style spirals between)
+  text_track(text)            straight text (multi-line), sized and wrapped for legibility
+  ring_tour(top, bottom)      curved text on two guide rings
+  fill_rows(polygons)         solid fill of silhouettes with back-and-forth rows
+  mask_polygons(ink, frame)   outlines of a mask as table-space polygons
+  badge(centre_xy, ring)      centre design + text ring in one track, joined by
+                              erase-style spirals (no connector lines)
 
-Legibility rules baked in (36" table, 4.6 mm groove, 13 mm ball):
-  * cap height >= 35 mm (warns below), strokes ~ one groove wide
-  * >= 14 mm clear between letter tops and any guide ring (closer and they merge)
-  * dots (! ? i : ;) are tiny loops that the ball turns into a round blob
-  * top ring text spans <= ~170 degrees so the end letters are not sideways
+Calibrated on a sand test (36" table): one pass of the ball leaves a trough ~12 mm wide,
+and a line shows at full strength whichever way it runs, so the guide rails are visible
+parts of the design and letters can stand directly on them.
+  * cap height >= 35 mm (warning), < 30 mm fails the check
+  * >= 14 mm clear between letter tops and any other line
+  * dots (! ? i : ; .) are small loops the ball turns into a round pit
+  * the same letter spacing on every line; top ring text spans <= 170 degrees
 This module only reads/writes local data. It makes no network calls.
 """
 from __future__ import annotations
@@ -28,18 +31,21 @@ import math
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw
 
 import sandtrack as st
 import methods as M
 
 FONT = "futural"
 CAP_UNITS = 21.0            # Hershey cap height (y from -12 to 9)
-MIN_CAP_MM = 35.0
-STROKE_MM = 4.0             # mask stroke width (about one groove)
-CLEAR_MM = 14.0             # letter tops <-> guide ring
-RAIL_MM = 10.0              # letters stand this far off their guide rail / rule, joined by
-                            # one short stub each, so baseline strokes (E, L, Z) stay readable
+MIN_CAP_MM = 35.0           # warn below
+FAIL_CAP_MM = 30.0          # fail below
+CLEAR_MM = 14.0             # letter tops <-> the other guide rail
+LIFT_MM = 11.0              # "rail" style: bottom of L, E, Z ... raised so it is not lost in the rail
+STILT_MM = 12.0             # "stilts" style: every letter stands this far above the rail on one stem
+DOT_MM = 3.5                # dot loop radius (the 12 mm trough makes it a ~19 mm round pit)
+TRACK = 0.12                # extra letter spacing, fraction of cap height, all lines
+STEP_MM = 0.5               # sampling of every stroke
+WELD_MM = 0.6               # strokes closer than this are joined
 _HF = None
 
 
@@ -55,275 +61,358 @@ def _font():
     return _HF
 
 
-def strokes(text, track=0.0, rail_units=None, far_units=None):
-    """Single-stroke layout of one line. Returns (strokes, dots, width) in font units,
-    y up, baseline 0, cap height 21. `track` = extra letter spacing (fraction of cap).
+def _circle(cx, cy, r, n=40, start=math.pi / 2):
+    t = start + np.linspace(0, 2 * np.pi, n + 1)
+    return np.column_stack([cx + r * np.cos(t), cy + r * np.sin(t)])
 
-    With rail_units (the guide rail sits that far below the baseline) the letters are
-    also linked so the ball can draw them in one pass without new lines across the sand:
-      * letters with a foot on the baseline (A B D E F H I K L M N P R T X Y Z ...) get one
-        short stub straight down to the rail, from their most upright foot;
-      * round letters with no foot (C G J O Q S U V W ...) join their neighbour in the same
-        word at the baseline, like joined-up print (a stub under an O would read as Q);
-      * a comma's tail runs on down to the rail; ! and ? hang from the far rail (far_units
-        above the baseline) when there is one, else join the letter before at cap height."""
+
+def strokes(text, u_mm, track=TRACK, style="rail"):
+    """Lay out one line. Returns (polylines, width) in font units: y up, baseline 0, cap
+    height 21. u_mm = millimetres per font unit (needed to size dots for the ball).
+
+    style "rail":   letters stand directly on the guide rail (plain print). Only a letter
+                    whose bottom stroke would lie on the rail and vanish (L E Z D B 2) has
+                    its bottom raised LIFT_MM on a short stem; its cap line stays put.
+    style "stilts": every letter keeps its full shape and stands STILT_MM above the rail
+                    on one short stem at its lowest point (nothing depends on the rail
+                    being visible)."""
     hf = _font()
-    out, dots, chars, x = [], [], [], 0.0
+    rd = max(DOT_MM, 0.06 * CAP_UNITS * u_mm) / u_mm           # dot radius, units
+    stilt = STILT_MM / u_mm if style == "stilts" else 0.0
+    lift = LIFT_MM / u_mm
+    out, x = [], 0.0
     for ch in text:
-        ss = [np.array(s, float) for s in hf.strokes_for_text(ch)]
-        xs = [p[0] for s in ss for p in s]
-        adv = (max(xs) - min(xs) + 6) if xs else 9.0
-        x0 = min(xs) if xs else 0.0
-        mine = []
-        for s_ in ss:
-            p = np.column_stack([s_[:, 0] - x0 + x, 9 - s_[:, 1]])
-            span = p.max(0) - p.min(0)
-            if span.max() <= 3.0:
-                dots.append(p.mean(0))
-            else:
-                out.append(p); mine.append(p)
-        chars.append((ch, mine))
-        x += adv + track * CAP_UNITS
-    width = max(x - track * CAP_UNITS - 6, 1.0)
-    if rail_units is None:
-        return out, dots, width
-
-    def foot(parts):
-        best = None
-        for p in parts:
-            for k, nb in ((0, 1), (-1, -2)):
-                if len(p) > 1 and p[k][1] <= 0.6:
-                    d = p[nb] - p[k]
-                    upright = abs(d[1]) / (np.hypot(*d) + 1e-9)
-                    key = (-round(upright, 1), p[k][0])
-                    if best is None or key < best[0]:
-                        best = (key, p[k])
-        return None if best is None else best[1]
-
-    def low_pts(parts, h=8.5):
-        P = np.vstack(parts)
-        return P[P[:, 1] <= h] if (P[:, 1] <= h).any() else P[[np.argmin(P[:, 1])]]
-
-    words, cur = [], []
-    for i, (ch, parts) in enumerate(chars):
-        if ch == " " or not parts:
-            if cur:
-                words.append(cur); cur = []
+        if ch == " ":
+            x += 9.0 + track * CAP_UNITS
+            continue
+        raw = [np.array(s, float) for s in hf.strokes_for_text(ch)]
+        raw = [np.column_stack([s[:, 0], 9 - s[:, 1]]) for s in raw if len(s) > 1]
+        if not raw:
+            continue
+        x0 = min(s[:, 0].min() for s in raw)
+        wide = 1.35 if ch in "WMwm" else 1.0          # four strokes side by side need room for a 12 mm trough each
+        raw = [(s - [x0, 0]) * [wide, 1] for s in raw]
+        lines = [s for s in raw if (s.max(0) - s.min(0)).max() > 3.0]
+        dots = [s.mean(0) for s in raw if (s.max(0) - s.min(0)).max() <= 3.0]
+        g = []
+        if ch == "!":
+            # fat wedge from the cap line, thin neck, round dot: reads as "!" not "I" or "/"
+            w = max(4.0 / u_mm, 0.07 * CAP_UNITS)
+            c = max(w, rd)
+            g = [np.array([[c - w, 21], [c + w, 21], [c, 8.0], [c - w, 21]]),
+                 np.array([[c, 8.0], [c, 2 * rd]]), _circle(c, rd, rd)]
+        elif ch in ",;":
+            c = rd
+            g = [_circle(c, rd, rd, start=-math.pi / 2),
+                 np.array([[c, 0.0], [c - 0.2 * rd, -0.9 * rd], [c - 0.9 * rd, -1.7 * rd]])]
+            if ch == ";":
+                g.append(_circle(c, 13.0, rd))
         else:
-            cur.append(i)
-    if cur:
-        words.append(cur)
-    for w in words:
-        anchored = set()
-        for i in w:
-            ch, parts = chars[i]
-            if ch in "!?":
-                if far_units is not None:
-                    P = np.vstack(parts); t = P[np.argmax(P[:, 1])]
-                    out.append(np.array([t, [t[0], far_units]]))
-                    anchored.add(i)
-                continue
-            if ch in ",;":                        # comma tail simply runs on down to the rail
-                P = np.vstack(parts); t = P[np.argmin(P[:, 1])]
-                out.append(np.array([t, [t[0], -rail_units]]))
-                anchored.add(i)
-                continue
-            if ch in ".:":
-                continue
-            f = foot(parts)
-            if f is not None:
-                out.append(np.array([f, [f[0], -rail_units]]))
-                anchored.add(i)
-        for k, i in enumerate(w):
-            if i in anchored:
-                continue
-            ch, parts = chars[i]
-            nbrs = ([w[k - 1]] if k > 0 else []) if ch in ",.;:!?" else \
-                   [j for j in (w[k + 1] if k + 1 < len(w) else None, w[k - 1] if k > 0 else None) if j is not None]
-            done = False
-            for j in nbrs:
-                if ch in "!?":                      # join at cap height: a ligature, not a stem
-                    hi = lambda q: (lambda P: P[P[:, 1] >= 12] if (P[:, 1] >= 12).any() else P)(np.vstack(q))
-                    A_, B_ = hi(parts), hi(chars[j][1])
-                else:
-                    A_, B_ = low_pts(parts), low_pts(chars[j][1])
-                dd = np.hypot(A_[:, None, 0] - B_[None, :, 0], A_[:, None, 1] - B_[None, :, 1])
-                a, b = np.unravel_index(np.argmin(dd), dd.shape)
-                out.append(np.array([A_[a], B_[b]]))
-                done = True
-                break
-            if not done:                                  # lone round letter: stub from its lowest point
-                P = np.vstack(parts); t = P[np.argmin(P[:, 1])]
-                out.append(np.array([t, [t[0], -rail_units]]))
-    return out, dots, width
+            if dots:
+                shift = max(0.0, rd - min(d[0] for d in dots))
+                lines = [s + [shift, 0] for s in lines]
+                for d in dots:
+                    cy = rd if d[1] < 4 else d[1]
+                    g.append(_circle(d[0] + shift, cy, rd, start=-math.pi / 2 if cy <= rd + 0.1 else math.pi / 2))
+            g += lines
+            flat = style == "rail" and any(
+                p[i][1] <= 0.6 and p[i + 1][1] <= 0.6 and abs(p[i + 1][0] - p[i][0]) >= 6
+                for p in lines for i in range(len(p) - 1))
+            if flat:
+                k = (CAP_UNITS - lift) / CAP_UNITS
+                g = [np.column_stack([p[:, 0], lift + p[:, 1] * k]) for p in g]
+                g.append(_stem(g, lift))
+        if stilt:
+            g = [p + [0, stilt] for p in g]
+            g.append(_stem(g, stilt))
+        xs = np.concatenate([p[:, 0] for p in g])
+        g = [p + [x - xs.min(), 0] for p in g]
+        out += g
+        x += (xs.max() - xs.min()) + 6.0 + track * CAP_UNITS
+    return out, max(x - track * CAP_UNITS - 6.0, 1.0)
 
 
-# ------------------------------------------------------------------ mask + trace helpers
-def _canvas(px_mm=3.0):
-    R = st.SET["sand_radius_mm"]
-    W = int(2 * R * px_mm) + 8
-    im = Image.new("L", (W, W), 0)
-    return im, ImageDraw.Draw(im), M.Frame(W / 2, W / 2, R * px_mm), px_mm
+def _stem(g, base):
+    """Short stem from the glyph's lowest point (its most upright one) down to the rail."""
+    best = None
+    for p in g:
+        for i in range(len(p)):
+            if p[i][1] <= base + 0.6:
+                for j in (i - 1, i + 1):
+                    if 0 <= j < len(p):
+                        d = p[j] - p[i]
+                        key = (-round(abs(d[1]) / (np.hypot(*d) + 1e-9), 1), p[i][0])
+                        if best is None or key < best[0]:
+                            best = (key, p[i])
+    if best is None:
+        P = np.vstack(g)
+        best = (0, P[np.argmin(P[:, 1])])
+    return np.array([best[1], [best[1][0], 0.0]])
 
 
-def _draw(d, fr, xy, px_mm, width_mm=STROKE_MM):
-    px, py = fr.to_px(xy[:, 0], xy[:, 1])
-    d.line(list(zip(px, py)), fill=255, width=max(2, int(width_mm * px_mm)), joint="curve")
+# ------------------------------------------------------------------ vector walk
+def _resample(p, step):
+    d = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+    if d[-1] <= 0:
+        return p[:1]
+    n = max(2, int(math.ceil(d[-1] / step)) + 1)
+    s = np.linspace(0, d[-1], n)
+    return np.column_stack([np.interp(s, d, p[:, 0]), np.interp(s, d, p[:, 1])])
 
 
-def add_dots(tour, dots, r_mm=2.5):
-    """Insert each dot as a tiny double loop hung off the nearest drawn point."""
-    tour = np.asarray(tour, float)
-    ins = []
-    for c in dots:
-        j = int(np.argmin(np.hypot(*(tour - c).T)))
-        rd = st.mm(r_mm)
-        v = tour[j] - c
-        t0 = math.atan2(v[0], v[1])
-        loop = np.array([[c[0] + rd * math.sin(t0 + q), c[1] + rd * math.cos(t0 + q)]
-                         for q in np.linspace(0, 4 * np.pi, 60)])
-        ins.append((j, np.vstack([tour[j], loop, tour[j]])))
-    for j, seg in sorted(ins, key=lambda z: -z[0]):
-        tour = np.vstack([tour[:j], seg, tour[j + 1:]])
-    return tour
+def walk(polys, rails, start_xy, end="far"):
+    """One continuous path over every stroke. polys/rails: lists of (N,2) table-space
+    polylines (rails are the guide lines; strokes are finished before the rail carries on).
+    Lines that touch are welded; separate pieces are bridged by the shortest straight
+    line (reported). Moves between branches retrace drawn lines by the shortest route.
+    end="far": finish on the drawn point farthest from the centre. Returns (xy, bridges_mm)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components, dijkstra
+    from scipy.spatial import cKDTree
+    step, weld = st.mm(STEP_MM), st.mm(WELD_MM)
+    P, sid, is_rail, ea, eb = [], [], [], [], []
+    n0 = 0
+    for k, (p, r) in enumerate([(p, False) for p in polys] + [(p, True) for p in rails]):
+        q = _resample(np.asarray(p, float), step)
+        P.append(q); sid += [k] * len(q); is_rail += [r] * len(q)
+        ea += list(range(n0, n0 + len(q) - 1)); eb += list(range(n0 + 1, n0 + len(q)))
+        n0 += len(q)
+    P = np.vstack(P); sid = np.array(sid); is_rail = np.array(is_rail)
+    idx = np.arange(len(P))
+    pairs = cKDTree(P).query_pairs(weld, output_type="ndarray")
+    keep = (sid[pairs[:, 0]] != sid[pairs[:, 1]]) | (np.abs(pairs[:, 0] - pairs[:, 1]) > 3)
+    pairs = pairs[keep]
+    ea = np.r_[ea, pairs[:, 0]].astype(int); eb = np.r_[eb, pairs[:, 1]].astype(int)
+    n = len(P)
+    bridges = []
+    root = int(np.argmin(np.hypot(*(P - start_xy).T)))
+    while True:                                        # bridge separate pieces, nearest first
+        G = coo_matrix((np.ones(len(ea)), (ea, eb)), shape=(n, n))
+        nc, lab = connected_components(G, directed=False)
+        if nc == 1:
+            break
+        main = lab == lab[root]
+        d, j = cKDTree(P[main]).query(P[~main])
+        b = int(np.argmin(d))
+        u, v = idx[main][j[b]], idx[~main][b]
+        ea = np.r_[ea, u]; eb = np.r_[eb, v]
+        if d[b] > st.mm(3):
+            bridges.append(round(float(d[b]) * st.SET["sand_radius_mm"], 1))
+    w = np.hypot(*(P[ea] - P[eb]).T) + 1e-9
+    G = coo_matrix((np.r_[w, w], (np.r_[ea, eb], np.r_[eb, ea])), shape=(n, n)).tocsr()
+    nbrs = [[] for _ in range(n)]
+    for a, b in zip(ea, eb):
+        nbrs[a].append(int(b)); nbrs[b].append(int(a))
+    for a in range(n):                                 # strokes before rail
+        nbrs[a].sort(key=lambda b: (is_rail[b], b))
+    seen = np.zeros(n, bool); seen[root] = True
+    path, cur = [root], root
+    stack = [(root, iter(nbrs[root]))]
+
+    def route(a, b):
+        _, pred = dijkstra(G, indices=a, return_predecessors=True)
+        seg, c = [], b
+        while c != a and c >= 0:
+            seg.append(c); c = pred[c]
+        return seg[::-1]
+
+    while stack:
+        u, it = stack[-1]
+        v = next((v for v in it if not seen[v]), None)
+        if v is None:
+            stack.pop()
+            continue
+        if cur != u:
+            path += route(cur, u)
+        seen[v] = True
+        path.append(v); cur = v
+        stack.append((v, iter(nbrs[v])))
+    if end in ("far", "in"):                           # nearest (along drawn lines) of the outermost / innermost points
+        rr = np.hypot(*P.T)
+        dist, pred = dijkstra(G, indices=cur, return_predecessors=True)
+        far = np.where(rr >= rr.max() - st.mm(0.3))[0] if end == "far" else np.where(rr <= rr.min() + st.mm(0.3))[0]
+        c = int(far[np.argmin(dist[far])])
+        seg = []
+        while c != cur and c >= 0:
+            seg.append(c); c = pred[c]
+        path += seg[::-1]
+    return P[np.array(path)], bridges
 
 
-def _trace(img, fr, endpoint):
-    ink = np.asarray(img, float) / 255
-    return M.trace(ink, fr, hatch=False, endpoint=endpoint, spur_mm=2.0)
+def to_farthest(tour):
+    """A closed tour retraced (invisibly) to its point farthest from the centre."""
+    rr = np.hypot(*tour.T)
+    k = int(np.argmax(rr))
+    return np.vstack([tour, tour[1:k + 1]]) if k <= len(tour) - k else np.vstack([tour, tour[::-1][1:len(tour) - k]])
 
 
 # ------------------------------------------------------------------ straight text
-def text_track(text, max_r=0.86, line_gap=0.75, track=0.12, centre_radius=1.0, endpoint="auto"):
-    """Straight single-stroke text, one or more lines ('\\n'), centred and as large as
-    fits inside `max_r * centre_radius`. Returns (xy, meta).
+def _wrap(text, max_lines=3):
+    """Candidate line breaks at spaces, for when one line would be too small."""
+    words = text.split()
+    cands = [text]
+    if len(words) > 1:
+        for nl in range(2, min(max_lines, len(words)) + 1):
+            tot = sum(len(w) for w in words) + len(words) - 1
+            lines, cur = [], ""
+            for w in words:
+                if cur and len(cur) + 1 + len(w) > math.ceil(tot / nl) and len(lines) < nl - 1:
+                    lines.append(cur); cur = w
+                else:
+                    cur = (cur + " " + w).strip()
+            lines.append(cur)
+            cands.append("\n".join(lines))
+    return cands
 
-    Full table (centre_radius=1): every line stands on a ruled baseline that runs to the
-    rim, and consecutive rules are joined by arcs hugging the rim, so the letters are
-    connected with no stray lines (the rules read as part of the design). Track 1->1.
-    As a badge centre (centre_radius<1) the rule spans the text only and the lines are
-    joined at their left ends. Track 0->...: the caller stitches it."""
-    lines = text.split("\n")
-    lay = [strokes(t, track) for t in lines]
-    W = max(w for _, _, w in lay)
-    H = CAP_UNITS * (len(lines) + line_gap * (len(lines) - 1))
-    s = max_r * centre_radius / math.hypot(W / 2, H / 2)
-    rail_u = st.mm(RAIL_MM) / s
-    lay = [strokes(t, track, rail_units=rail_u) for t in lines]
-    img, d, fr, pxm = _canvas()
-    dots, ys = [], []
+
+def text_track(text, max_r=0.86, line_gap=0.75, track=TRACK, centre_radius=1.0, style="rail", wrap=True):
+    """Straight single-stroke text, one or more lines ('\\n'), centred, as large as fits.
+    If a single line would come out under MIN_CAP_MM it is re-broken at spaces (wrap=False
+    keeps the user's lines). Every line stands on a ruled baseline. Full table: the rules
+    run to the rim and are joined along it (track 1->1). As a badge centre
+    (centre_radius < 1) the rules span the text and the path runs centre -> farthest point."""
+    R = st.SET["sand_radius_mm"]
     full = centre_radius >= 0.999
-    edge = 0.975
-    for i, (ss, dd, w) in enumerate(lay):
+
+    def layout(t):
+        lines = t.split("\n")
+        w0 = max(strokes(l, 1.0, track, style)[1] for l in lines)
+        H = CAP_UNITS * (len(lines) + line_gap * (len(lines) - 1))
+        s = max_r * centre_radius / math.hypot(w0 / 2, H / 2)
+        return lines, H, s
+
+    best = text
+    if wrap and "\n" not in text and layout(text)[2] * CAP_UNITS * R < MIN_CAP_MM:
+        best = max(_wrap(text), key=lambda t: layout(t)[2])
+    lines, H, s = layout(best)
+    for _ in range(2):                                   # dot sizes depend on the scale
+        lay = [strokes(l, s * R, track, style) for l in lines]
+        W = max(w for _, w in lay)
+        s = max_r * centre_radius / math.hypot(W / 2, H / 2)
+    polys, rails, ys = [], [], []
+    edge = 0.995
+    for i, (ss, w) in enumerate(lay):
         ox, oy = -w / 2, H / 2 - CAP_UNITS - i * CAP_UNITS * (1 + line_gap)
-        for p in ss:
-            _draw(d, fr, (p + [ox, oy]) * s, pxm)
-        dots += [(np.asarray(q) + [ox, oy]) * s for q in dd]
-        y = oy * s - st.mm(RAIL_MM)
+        polys += [(p + [ox, oy]) * s for p in ss]
+        y = oy * s
         ys.append(y)
-        if full:
-            x = math.sqrt(max(edge ** 2 - y ** 2, 0))
-            _draw(d, fr, np.array([[-x, y], [x, y]]), pxm)
-        else:
-            _draw(d, fr, np.array([[-w / 2 * s - st.mm(6), y], [w / 2 * s + st.mm(6), y]]), pxm)
-    for i in range(len(ys) - 1):                    # join consecutive rules
-        y0, y1 = ys[i], ys[i + 1]
+        xr = math.sqrt(max(edge ** 2 - y ** 2, 0)) if full else w / 2 * s + st.mm(6)
+        rails.append(np.array([[-xr, y], [xr, y]]))
+    for i in range(len(ys) - 1):                         # join consecutive rules
         if full:
             side = 1 if i % 2 == 0 else -1
-            a0, a1 = math.asin(max(-1, min(1, y0 / edge))), math.asin(max(-1, min(1, y1 / edge)))
-            t = np.linspace(a0, a1, 60)
-            _draw(d, fr, np.column_stack([side * edge * np.cos(t), edge * np.sin(t)]), pxm)
+            t = np.linspace(math.asin(ys[i] / edge), math.asin(ys[i + 1] / edge), 60)
+            rails.append(np.column_stack([side * edge * np.cos(t), edge * np.sin(t)]))
         else:
-            xl = -max(lay[i][2], lay[i + 1][2]) / 2 * s - st.mm(6)
-            _draw(d, fr, np.array([[xl, y0], [xl, y1]]), pxm)
-    xy, meta = _trace(img, fr, "rim" if (full and endpoint == "auto") else endpoint)
-    end0, end1 = xy[0], xy[-1]
-    body = add_dots(xy[1:-1], dots)
-    xy = np.vstack([end0, body, end1])
-    cap = CAP_UNITS * s * st.SET["sand_radius_mm"]
-    meta.update({"method": "text (single-stroke)", "cap_height_mm": round(cap, 1), "ripple_share": 0.0})
-    if cap < MIN_CAP_MM:
-        meta["warning"] = f"letters are {cap:.0f} mm tall; under {MIN_CAP_MM:.0f} mm they get hard to read. Shorten the text or split it into lines."
+            xl = -max(lay[i][1], lay[i + 1][1]) / 2 * s - st.mm(6)
+            rails.append(np.array([[xl, ys[i]], [xl, ys[i + 1]]]))
+    start = rails[0][0] if full else np.zeros(2)
+    xy, bridges = walk(polys, rails, start)
+    if full:
+        xy = np.vstack([xy[0] / np.hypot(*xy[0]), xy, xy[-1] / np.hypot(*xy[-1])])
+        gap = 0.0
+    else:
+        gap = float(np.hypot(*xy[0])) * R
+        xy = np.vstack([[0.0, 0.0], xy])
+    cap = CAP_UNITS * s * R
+    meta = {"method": "text (single-stroke)", "cap_height_mm": round(cap, 1), "ripple_share": 0.0,
+            "lines": best.split("\n"), "connectors_mm": bridges + ([round(gap, 1)] if gap > 3 else [])}
+    _size_check(meta, cap, "Shorten the text or split it into more lines.")
     return xy, meta
 
 
+def _size_check(meta, cap, advice):
+    if cap < FAIL_CAP_MM:
+        meta["fail"] = f"letters would be {cap:.0f} mm tall; under {FAIL_CAP_MM:.0f} mm they are unreadable in sand. {advice}"
+    elif cap < MIN_CAP_MM:
+        meta["warning"] = f"letters are {cap:.0f} mm tall; under {MIN_CAP_MM:.0f} mm they get hard to read. {advice}"
+
+
 # ------------------------------------------------------------------ curved text ring
-def ring_tour(top="", bottom="", r_in_mm=270.0, top_arc_deg=170.0, cap_mm=None,
-              clear_mm=CLEAR_MM, bottom_track=0.35, stars=True):
-    """Curved lettering on two guide rings, traced as one closed tour.
+def ring_tour(top="", bottom="", r_in_mm=270.0, top_arc_deg=170.0, cap_mm=None, clear_mm=CLEAR_MM,
+              track=TRACK, stars=True, style="rail", bottom_style=None, upper=True, start="inner",
+              start_deg=180.0, end="far"):
+    """Curved lettering between two guide rings, as one path.
     top: reads clockwise across the top, standing on the inner ring.
-    bottom: reads left-to-right across the bottom, tops toward the centre, baseline on
-    the outer ring. Guide rings are concentric, so in sand they melt into the Erase
-    grooves; they exist to connect the letters without connector lines.
-    Returns (tour, info). tour starts and ends at its innermost point."""
+    bottom: reads left to right across the bottom, tops toward the centre, standing on
+    the outer ring. The rings are concentric, so in sand they melt into the Erase
+    grooves; they are what joins the letters without connector lines. Small four-point
+    stars in the side gaps tie the two rings together.
+    Returns (xy, info). The path starts on the inner ring (start="inner") or the outer
+    ring, and ends on the outer ring, ready for a spiral out to the rim."""
     R = st.SET["sand_radius_mm"]
-    top_s, top_d, top_w = strokes(top) if top else ([], [], 0.0)
-    bot_s, bot_d, bot_w = strokes(bottom, bottom_track) if bottom else ([], [], 0.0)
-    W_top, W_bot = top_w, bot_w
+    if upper:
+        top, bottom = top.upper(), bottom.upper()
+    bottom_style = bottom_style or style
+    wt = strokes(top, 2.0, track, style)[1] if top else 0.0
+    wb = strokes(bottom, 2.0, track, bottom_style)[1] if bottom else 0.0
+    st_t = STILT_MM if style == "stilts" else 0.0
+    st_b = STILT_MM if bottom_style == "stilts" else 0.0
+    band_max = R - 18 - r_in_mm                      # keep ~18 mm of calm sand at the rim
+    cap_lim = band_max - clear_mm - max(st_t, st_b)
     if cap_mm is None:
         A = math.radians(top_arc_deg)
-        if top:
-            cap_mm = A * (r_in_mm + RAIL_MM) / (top_w / CAP_UNITS - A / 2)
-        else:
-            cap_mm = 0.13 * R
-        cap_mm = min(cap_mm, R - 18 - clear_mm - RAIL_MM - r_in_mm)   # keep ~18 mm of calm sand at the rim
-        if bottom:                                          # both lines must share the circle
-            for _ in range(20):
-                r_out = r_in_mm + cap_mm + clear_mm + RAIL_MM
-                st_ = math.degrees(top_w * cap_mm / CAP_UNITS / (r_in_mm + RAIL_MM + cap_mm / 2)) if top else 0
-                sb_ = math.degrees(bot_w * cap_mm / CAP_UNITS / (r_out - RAIL_MM - cap_mm / 2))
-                if st_ / 2 + sb_ / 2 <= 160:
-                    break
-                cap_mm *= 0.95
-    r_out = r_in_mm + cap_mm + clear_mm + RAIL_MM
-    if r_out > R - 8:
-        raise ValueError("text ring does not fit: lower r_in_mm or cap_mm")
+        den = wt / CAP_UNITS - A / 2
+        cap_mm = min(A * (r_in_mm + st_t) / den, cap_lim) if (top and den > 0) else cap_lim
+        for _ in range(40):                          # both lines must share the circle
+            r_out = r_in_mm + cap_mm + clear_mm + max(st_t, st_b)
+            sa = wt * cap_mm / CAP_UNITS / (r_in_mm + st_t + cap_mm / 2) if top else 0.0
+            sb = wb * cap_mm / CAP_UNITS / (r_out - st_b - cap_mm / 2) if bottom else 0.0
+            if math.degrees(sa + sb) / 2 <= 160 and math.degrees(max(sa, sb)) <= 300:
+                break
+            cap_mm *= 0.95
+    if not cap_mm > 0:
+        raise ValueError("text ring does not fit: lower r_in_mm")
+    r_out = r_in_mm + cap_mm + clear_mm + max(st_t, st_b)
     u = cap_mm / CAP_UNITS
-    ru, fu = RAIL_MM / u, CAP_UNITS + clear_mm / u          # rail below / far rail above baseline
-    if top:
-        top_s, top_d, top_w = strokes(top, 0.0, ru, fu)
-    if bottom:
-        bot_s, bot_d, bot_w = strokes(bottom, bottom_track, ru, fu)
 
-    def bend(pts, width, base, centre_deg, is_top):
+    def bend(p, width, base, centre_deg, is_top):
+        p = _resample(p, 1.0)                        # so straight strokes follow the curve evenly
         r_ref = base + (cap_mm / 2 if is_top else -cap_mm / 2)
-        x = (pts[:, 0] - width / 2) * u
-        h = pts[:, 1] * u
+        x, h = (p[:, 0] - width / 2) * u, p[:, 1] * u
         a = math.radians(centre_deg) + (x / r_ref if is_top else -x / r_ref)
         r = base + h if is_top else base - h
         return np.column_stack([r * np.sin(a), r * np.cos(a)]) / R
 
-    img, d, fr, pxm = _canvas()
-    for rr in (r_in_mm, r_out):
-        t = np.linspace(0, 2 * np.pi, 1441)
-        _draw(d, fr, np.column_stack([np.sin(t), np.cos(t)]) * rr / R, pxm)
-    dots = []
-    bt, bb = r_in_mm + RAIL_MM, r_out - RAIL_MM          # baselines, lifted off the rails
-    for p in top_s:
-        _draw(d, fr, bend(p, top_w, bt, 0, True), pxm)
-    dots += [bend(np.atleast_2d(q), top_w, bt, 0, True)[0] for q in top_d]
-    for p in bot_s:
-        _draw(d, fr, bend(p, bot_w, bb, 180, False), pxm)
-    dots += [bend(np.atleast_2d(q), bot_w, bb, 180, False)[0] for q in bot_d]
-    span_t = math.degrees(top_w * u / (bt + cap_mm / 2)) if top else 0.0
-    span_b = math.degrees(bot_w * u / (bb - cap_mm / 2)) if bottom else 0.0
-    if stars and top and bottom and span_t / 2 + span_b / 2 < 150:
-        g = (span_t / 2 + 180 - span_b / 2) / 2
-        rm, sr = (r_in_mm + r_out) / 2, (r_out - r_in_mm) * 0.5
+    t = np.linspace(0, 2 * np.pi, 2881)
+    ring = np.column_stack([np.sin(t), np.cos(t)])
+    rails = [ring * r_in_mm / R, ring * r_out / R]
+    polys = []
+    span_t = span_b = 0.0
+    if top:
+        ss, wt = strokes(top, u, track, style)
+        polys += [bend(p, wt, r_in_mm, 0, True) for p in ss]
+        span_t = math.degrees(wt * u / (r_in_mm + cap_mm / 2))
+    if bottom:
+        ss, wb = strokes(bottom, u, track, bottom_style)
+        polys += [bend(p, wb, r_out, 180, False) for p in ss]
+        span_b = math.degrees(wb * u / (r_out - cap_mm / 2))
+    band = r_out - r_in_mm
+    rm = (r_in_mm + r_out) / 2
+    gap = 180 - span_t / 2 - span_b / 2              # free arc on each side, degrees
+    if stars and gap * math.pi / 180 * rm > 0.9 * band:
+        g = span_t / 2 + gap / 2
+        a_r, a_t = 0.36 * band, 0.30 * band          # arm length along / across the radius
         for deg in (g, 360 - g):
             a = math.radians(deg)
-            pts = [((rm * math.sin(a) + (sr if i % 2 == 0 else sr * 0.42) * math.sin(a + i * math.pi / 5)) / R,
-                    (rm * math.cos(a) + (sr if i % 2 == 0 else sr * 0.42) * math.cos(a + i * math.pi / 5)) / R)
-                   for i in range(11)]
-            _draw(d, fr, np.array(pts), pxm)
-    xy, meta = _trace(img, fr, "centre")
-    tour = add_dots(xy[1:-1], dots)
+            er, et = np.array([math.sin(a), math.cos(a)]), np.array([math.cos(a), -math.sin(a)])
+            c = er * rm
+            k = 0.3
+            pts = [c + er * a_r, c + (er + et) * k * a_t, c + et * a_t, c + (et - er) * k * a_t,
+                   c - er * a_r, c - (er + et) * k * a_t, c - et * a_t, c + (er - et) * k * a_t, c + er * a_r]
+            polys.append(np.array(pts) / R)
+            polys.append(np.array([c + er * a_r, er * r_out]) / R)       # stems tie the rings together
+            polys.append(np.array([c - er * a_r, er * r_in_mm]) / R)
+    else:                                            # no room for stars: one spoke ties the rings
+        a = math.radians(span_t / 2 + gap / 2) if gap > 2 else math.pi / 2
+        er = np.array([math.sin(a), math.cos(a)])
+        polys.append(np.array([er * r_in_mm, er * r_out]) / R)
+    s0 = np.array([math.sin(math.radians(start_deg)), math.cos(math.radians(start_deg))]) * ((r_in_mm if start == "inner" else r_out) / R)
+    xy, bridges = walk(polys, rails, s0, end=end)
     info = {"r_in": r_in_mm / R, "r_out": r_out / R, "cap_height_mm": round(cap_mm, 1),
-            "arc_top_deg": round(span_t), "arc_bottom_deg": round(span_b),
-            "connectors_mm": meta["connectors_mm"][:-1] if meta["connectors_mm"] else []}
-    if cap_mm < MIN_CAP_MM:
-        info["warning"] = f"letters are {cap_mm:.0f} mm tall; shorten the top line for bigger letters."
-    return tour, info
+            "arc_top_deg": round(span_t), "arc_bottom_deg": round(span_b), "connectors_mm": bridges}
+    _size_check(info, cap_mm, "Shorten the line (or lower --ring-inner-mm).")
+    return xy, info
 
 
 # ------------------------------------------------------------------ solid fill
@@ -371,14 +460,27 @@ def _walk(C, i, j):
     return C[idx]
 
 
-def _fill_one(poly, start, row_mm):
+def _row(a, b, y, x0, x1, k, ripple_mm, wave_mm):
+    """One fill row from x0 to x1 on the interval (a, b) at height y (row number k)."""
+    xs = np.linspace(x0, x1, max(2, int(abs(x1 - x0) / st.mm(0.5)) + 1))
+    yy = np.full_like(xs, y)
+    if ripple_mm:
+        fade = M.smoothstep(np.minimum(xs - a, b - xs) / st.mm(6.0))
+        yy = y + st.mm(ripple_mm) * fade * np.sin(2 * np.pi * xs / st.mm(wave_mm) + math.pi * (k % 2))
+    return np.column_stack([xs, yy])
+
+
+def _fill_one(poly, start, row_mm, ripple_mm=0.0, wave_mm=10.0, through_y=None):
     """Rows across one island; moves between rows run along its (drawn) coast; then the
-    coast once around. Returns (path, coast, coast index where it ends)."""
+    coast once around. ripple_mm > 0 makes the rows wavy (fading out toward the coast) so
+    the fill differs from the Erase grooves in texture, not only in direction.
+    Returns (path, coast, coast index where it ends)."""
     sp, inset = st.mm(row_mm), st.mm(2.0)
     C = _dense_loop(poly, st.mm(0.5))
     near = lambda p: int(np.argmin(np.hypot(*(C - p).T)))
     ys = poly[:, 1]
-    y0 = start[1] + math.ceil((ys.min() - start[1]) / sp) * sp   # one row through the start
+    ty = start[1] if through_y is None else through_y
+    y0 = ty + math.ceil((ys.min() - ty) / sp) * sp               # one row through the start (or through_y)
     rows = [(a + inset, b - inset, y) for y in np.arange(y0, ys.max(), sp)
             for a, b in _scan(poly, y) if b - a > 2 * inset + st.mm(1)]
     ends = [(near((a, y)), near((b, y))) for a, b, y in rows]
@@ -391,53 +493,130 @@ def _fill_one(poly, start, row_mm):
         a, b, y = rows[r]
         p0, p1 = ((a, y), (b, y)) if side == 0 else ((b, y), (a, y))
         path.append(_walk(C, c, ends[r][side]))
-        xs = np.linspace(p0[0], p1[0], max(2, int(abs(p1[0] - p0[0]) / st.mm(1)) + 1))
-        path.append(np.column_stack([xs, np.full_like(xs, y)]))
+        path.append(_row(a, b, y, p0[0], p1[0], round((y - y0) / sp), ripple_mm, wave_mm))
         c = ends[r][1 - side]
-    path += [_walk(C, c, (c + N // 2) % N), _walk(C, (c + N // 2) % N, c)]
+    path.append(np.vstack([C[c:], C[:c + 1]]))                   # the whole coast, once, forward
     return np.vstack(path), C, c
 
 
-def fill_rows(polys, row_mm=4.8, start=(0.0, 0.0)):
-    """Solid fill of one or more silhouettes with back-and-forth rows about one groove
-    apart (the ball ploughs the whole area). Starts at `start`, ends on the coast point
-    farthest from the centre (so a calm spiral can carry on outward with no line).
-    Returns (xy, meta). Connectors between islands are reported."""
+FILL = {"wavy": dict(row_mm=8.0, ripple_mm=3.0), "straight": dict(row_mm=4.8, ripple_mm=0.0)}
+
+
+def _fill_seq(poly, start, row_mm, ripple_mm, wave_mm, to_centre):
+    """Rows in strict sequence (each row laid beside the one before, so the texture is
+    even: a row drawn after both its neighbours would stand out), then the outline once
+    around. to_centre: the shape contains the table centre; its rows are swept from the
+    top down and from the bottom up toward the row through the centre, and after the
+    outline the path runs along that last row to the centre and stops there.
+    Returns (path, coast, coast index where it ends or None if it ended at the centre)."""
+    sp, inset = st.mm(row_mm), st.mm(2.0)
+    C = _dense_loop(poly, st.mm(0.5))
+    N = len(C)
+    near = lambda p: int(np.argmin(np.hypot(*(C - p).T)))
+    ys = poly[:, 1]
+    y0 = math.ceil(ys.min() / sp) * sp                           # a row passes through y = 0
+    rows = [(a + inset, b - inset, y, round(y / sp)) for y in np.arange(y0, ys.max(), sp)
+            for a, b in _scan(poly, y) if b - a > 2 * inset + st.mm(1)]
+    mid = next((r for r in rows if r[3] == 0 and r[0] - inset <= 0.0 <= r[1] + inset), None) if to_centre else None
+    rest = [r for r in rows if r is not mid]
+    up = sorted([r for r in rest if r[3] > 0], key=lambda r: (-r[3], r[0]))      # top -> down
+    dn = sorted([r for r in rest if r[3] <= 0], key=lambda r: (r[3], r[0]))      # bottom -> up
+    c = near(start)
+    first, second = (up, dn) if (not dn or (up and abs(C[c][1] - up[0][2]) <= abs(C[c][1] - dn[0][2]))) else (dn, up)
+    path = [np.array([start]), C[c:c + 1]]
+
+    def run(a, b, y, k, side):
+        nonlocal c
+        e0, e1 = near((a if side == 0 else b, y)), near((b if side == 0 else a, y))
+        path.append(_walk(C, c, e0))
+        path.append(_row(a, b, y, a if side == 0 else b, b if side == 0 else a, k, ripple_mm, wave_mm))
+        c = e1
+
+    for a, b, y, k in first + second:
+        ea, eb = near((a, y)), near((b, y))
+        side = 0 if min((ea - c) % N, (c - ea) % N) <= min((eb - c) % N, (c - eb) % N) else 1
+        run(a, b, y, k, side)
+    if mid is None:
+        path.append(np.vstack([C[c:], C[:c + 1]]))               # the whole outline, once, forward
+        return np.vstack(path), C, c
+    a, b, y, k = mid
+    ea = near((a, y))
+    path.append(_walk(C, c, ea))                                 # far half of the centre row, out and back
+    half = _row(a, b, y, a, 0.0, k, ripple_mm, wave_mm)
+    path += [half, half[::-1]]
+    path.append(np.vstack([C[ea:], C[:ea + 1]]))                 # outline
+    path.append(_walk(C, ea, near((b, y))))
+    path += [_row(a, b, y, b, 0.0, k, ripple_mm, wave_mm), np.zeros((1, 2))]
+    return np.vstack(path), C, None
+
+
+def fill_inward(polys, style="wavy", wave_mm=10.0):
+    """Solid fill for a track that arrives from outside and ends at the centre (so it can
+    follow an Erase, which leaves the ball at the rim, without a transit line).
+    Starts on the outline point farthest from the centre; each shape gets its rows, then
+    its outline once around (crisp edge). If the centre is inside a shape the path ends
+    along the row through the centre; otherwise by an erase-style spiral to the centre.
+    style "wavy": rows 8 mm apart with a 3 mm ripple, a texture clearly unlike the Erase
+    grooves (tested in sand); "straight": rows 4.8 mm apart, reads as fine stripes."""
+    kw = FILL[style]
+    polys = [np.asarray(p, float) for p in polys]
+    inside = [cv2.pointPolygonTest(p.astype(np.float32), (0.0, 0.0), False) >= 0 for p in polys]
+    last = inside.index(True) if any(inside) else int(np.argmin([np.hypot(*p.T).min() for p in polys]))
+    first = int(np.argmax([np.hypot(*p.T).max() for p in polys]))
+    order = [first] + [i for i in range(len(polys)) if i not in (first, last)] + ([last] if last != first else [])
+    C0 = _dense_loop(polys[first], st.mm(0.5))
+    pos = C0[int(np.argmax(np.hypot(*C0.T)))]
+    out, conns = [], []
+    for k, i in enumerate(order):
+        path, C, c = _fill_seq(polys[i], pos, kw["row_mm"], kw["ripple_mm"], wave_mm, to_centre=(i == last and inside[i]))
+        out.append(path)
+        if k + 1 < len(order):
+            Cn = _dense_loop(polys[order[k + 1]], st.mm(0.5))
+            dd = np.hypot(C[:, None, 0] - Cn[None, :, 0], C[:, None, 1] - Cn[None, :, 1])
+            a, b = np.unravel_index(np.argmin(dd), dd.shape)
+            out.append(_walk(C, c, a))
+            conns.append(round(float(dd[a, b]) * st.SET["sand_radius_mm"], 1))
+            pos = Cn[b]
+    if c is not None:                                            # centre lies outside the shapes
+        q = int(np.argmin(np.hypot(*C.T)))
+        out += [_walk(C, c, q), _calm_spiral(C[q], 0.0)]
+    return np.vstack(out), {"method": f"fill ({style} rows)", "fill_style": style, "ripple_share": 0.0, "connectors_mm": conns}
+
+
+def fill_rows(polys, row_mm=4.8, start=(0.0, 0.0), ripple_mm=0.0):
+    """Solid fill of one or more silhouettes with back-and-forth rows (the ball ploughs
+    the whole area), each outline traced last so the edge stays crisp. Starts at `start`,
+    ends on the outline point farthest from the centre (so a calm spiral can carry on
+    outward with no line). Returns (xy, meta). Joins between islands are reported."""
     polys = [np.asarray(p, float) for p in polys]
     far_i = int(np.argmax([np.hypot(*p.T).max() for p in polys]))
-    st_i = next((i for i, p in enumerate(polys)
-                 if cv2.pointPolygonTest(p.astype(np.float32), tuple(map(float, start)), False) >= 0), 0)
+    inside = lambda p: cv2.pointPolygonTest(p.astype(np.float32), tuple(map(float, start)), False) >= 0
+    st_i = next((i for i, p in enumerate(polys) if inside(p)), 0)
     order = [st_i] + [i for i in range(len(polys)) if i not in (st_i, far_i)]
     if far_i != st_i:
         order.append(far_i)
     out, conns = [], []
-    pos = np.asarray(start, float)
     C = c = None
     for k, i in enumerate(order):
         if k == 0:
-            inside = cv2.pointPolygonTest(polys[i].astype(np.float32), tuple(map(float, start)), False) >= 0
-            if inside:
-                path, C, c = _fill_one(polys[i], pos, row_mm)
+            if inside(polys[i]):
+                path, C, c = _fill_one(polys[i], np.asarray(start, float), row_mm, ripple_mm)
             else:
-                # nearest outline point to the centre: nothing is drawn inside that radius,
-                # so an erase-style spiral gets there without a visible line
+                # nothing is drawn inside the nearest outline point's radius, so an
+                # erase-style spiral gets there without a visible line
                 C0 = _dense_loop(polys[i], st.mm(0.5))
                 q = C0[int(np.argmin(np.hypot(*C0.T)))]
                 out.append(_calm_spiral(np.array([0.0, 0.0]), float(np.hypot(*q)), math.atan2(q[0], q[1])))
-                path, C, c = _fill_one(polys[i], q, row_mm)
-            gap = 0.0
+                path, C, c = _fill_one(polys[i], q, row_mm, ripple_mm)
         else:
             Cn = _dense_loop(polys[i], st.mm(0.5))
             dd = np.hypot(C[:, None, 0] - Cn[None, :, 0], C[:, None, 1] - Cn[None, :, 1])
             a, b = np.unravel_index(np.argmin(dd), dd.shape)
             out.append(_walk(C, c, a))
-            gap = float(dd[a, b])
-            path, C, c = _fill_one(polys[i], Cn[b], row_mm)
-        if gap > st.mm(3):
-            conns.append(round(gap * st.SET["sand_radius_mm"], 1))
+            conns.append(round(float(dd[a, b]) * st.SET["sand_radius_mm"], 1))
+            path, C, c = _fill_one(polys[i], Cn[b], row_mm, ripple_mm)
         out.append(path)
-    j = int(np.argmax(np.hypot(*C.T)))
-    out.append(_walk(C, c, j))
+    out.append(_walk(C, c, int(np.argmax(np.hypot(*C.T)))))
     return np.vstack(out), {"method": "fill (rows)", "ripple_share": 0.0, "connectors_mm": conns}
 
 
@@ -454,33 +633,18 @@ def _calm_spiral(p, r1, th1=None, pitch_mm=5.0):
     return np.column_stack([r * np.sin(th), r * np.cos(th)])
 
 
-def to_farthest(tour):
-    """A closed tour retraced (invisibly) to its point farthest from the centre."""
-    rr = np.hypot(*tour.T)
-    k = int(np.argmax(rr))
-    return np.vstack([tour, tour[1:k + 1]]) if k <= len(tour) - k else np.vstack([tour, tour[::-1][1:len(tour) - k]])
-
-
-def badge(centre_xy, ring, info):
-    """centre_xy: path that starts at the centre (rho 0) and ends at its farthest point.
-    ring/info: from ring_tour(). Track 0->1 (or 1->1 with no centre)."""
-    rr = np.hypot(*ring.T)
-    r_out = info["r_out"]
-    ko = next(j for j in range(len(ring)) if rr[j] > r_out - st.mm(2.5))
-    kb = next(j for j in range(len(ring) - 1, -1, -1) if rr[j] > r_out - st.mm(2.5))
-    if centre_xy is None:
-        # rim -> calm spiral in -> lettering -> back out the same band to the rim
-        p_in = ring[ko]
-        tour = np.vstack([ring[ko:], ring[1:ko + 1]])
-        entry = _calm_spiral(p_in / np.hypot(*p_in), r_out + st.mm(4), math.atan2(*p_in))
-        exit_ = _calm_spiral(tour[-1] * (r_out + st.mm(4)) / np.hypot(*tour[-1]), 1.0)
-        return np.vstack([entry, tour, exit_])
-    r_far = float(np.hypot(*centre_xy[-1]))
-    r_b = rr[0] - st.mm(4)
-    if r_far > r_b - st.mm(5):
+def badge(centre_in, ring, info):
+    """centre_in: path from its farthest point in to the centre (rho 0), or None.
+    ring/info: from ring_tour(start="outer", end="in") with a centre, or
+    ring_tour(start="outer") without. The track starts at the rim (where an Erase leaves
+    the ball, so the table draws no transit line): spiral in to the lettering, the
+    lettering, spiral in to the centre design, end at the centre. The joining spirals are
+    erase-style and peel off the rings. Track 1->0 (1->1 with no centre)."""
+    lead = _calm_spiral(ring[0], 1.0)[::-1]
+    if centre_in is None:
+        return np.vstack([lead, ring, _calm_spiral(ring[-1], 1.0)])
+    r_far = float(np.hypot(*centre_in[0]))
+    if r_far > float(np.hypot(*ring[-1])) - st.mm(12):
         raise ValueError("centre design reaches into the text ring: make it smaller")
-    band_in = _calm_spiral(centre_xy[-1], r_b, math.atan2(ring[0][0], ring[0][1]))
-    tour = np.vstack([ring, ring[1:ko + 1]]) if ko <= len(ring) - kb else np.vstack([ring, ring[::-1][1:len(ring) - kb]])
-    p = tour[-1]
-    band_out = _calm_spiral(p * (np.hypot(*p) + st.mm(4)) / np.hypot(*p), 1.0)
-    return np.vstack([centre_xy, band_in, tour, band_out])
+    band = _calm_spiral(ring[-1], r_far, math.atan2(centre_in[0][0], centre_in[0][1]))
+    return np.vstack([lead, ring, band, centre_in])

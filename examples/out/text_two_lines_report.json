@@ -1,27 +1,29 @@
 {
- "points": 497,
+ "points": 518,
  "start_rho": 1.0,
  "end_rho": 1.0,
  "type": "1->1",
  "endpoints_ok": true,
  "rho_in_range": true,
  "points_ok": true,
- "path_length_m": 7.5,
- "max_dev_mm": 0.6,
+ "path_length_m": 6.8,
+ "max_dev_mm": 0.4,
  "unparseable_lines": 0,
  "ok": true,
  "name": "text_two_lines",
- "file_kb": 8.4,
- "estimate": "Estimated time on your speed, Erase = 55:37: 0:12:18",
- "estimate_s": 738,
+ "file_kb": 8.3,
+ "estimate": "Estimated time on your speed, Erase = 55:37: 0:10:58",
+ "estimate_s": 658,
  "address": "http://sisyphus.local",
  "method": "text (single-stroke)",
+ "cap_height_mm": 68.5,
  "ripple_share": 0.0,
- "connectors_mm": [
-  9.2
+ "lines": [
+  "HAPPY",
+  "BIRTHDAY!"
  ],
- "endpoint": "rim",
- "cap_height_mm": 68.8,
+ "connectors_mm": [],
  "texture": "bold",
- "ask_texture": false
+ "ask_texture": false,
+ "ask_fill": false
 }

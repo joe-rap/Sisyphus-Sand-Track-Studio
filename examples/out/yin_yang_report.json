@@ -19,5 +19,6 @@
  "ripple_share": 0.5780237850970922,
  "connectors_mm": [],
  "texture": "bold",
- "ask_texture": true
+ "ask_texture": true,
+ "ask_fill": false
 }
