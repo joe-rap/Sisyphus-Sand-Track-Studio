@@ -4,5 +4,6 @@
   "speed_label": "",
   "sand_radius_mm": 346,
   "texture": "ask",
-  "fill": "ask"
+  "fill": "ask",
+  "view_rotation_deg": 0
 }

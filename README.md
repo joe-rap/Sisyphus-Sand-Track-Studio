@@ -105,6 +105,7 @@ Copy `settings.example.json` to `settings.json`, or just tell Claude these value
 | `sand_radius_mm` | Visible sand radius. The 36" coffee tables have 27.25" of sand, which is 346 mm. | `346` |
 | `texture` | `ask`, `bold` or `fine` | `ask` |
 | `fill` | Filled shapes: `ask`, `wavy` or `straight` | `ask` |
+| `view_rotation_deg` | Turns every track clockwise so pictures face where you sit (`180` if they read upside down from your seat) | `0` |
 
 **Calibrating your speed:** play the factory Erase and time it with a stopwatch, from
 when the ball starts moving to when it stops. Enter that time. That's the whole

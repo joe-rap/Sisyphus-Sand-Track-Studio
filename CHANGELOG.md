@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.1 (2026-12-13): standing table orientation
+
+- New `view_rotation_deg` in `settings.json`: turns every track clockwise by that amount,
+  so designs face the seat you view them from (use `180` if they read upside down). The
+  preview keeps showing the picture upright, as seen from that seat. `--rotate` still
+  turns a single track.
+
 ## v1.2 (2026-12-13): letters that survive the ball's lag
 
 The first full badge run in sand showed every **T reading as "I"** and **G as "C"**: the

@@ -30,6 +30,7 @@ DEFAULTS = {
     "speed_label": "",           # optional, e.g. "~27%"
     "texture": "ask",            # ask | bold | fine
     "fill": "ask",               # ask | wavy | straight (solid fills)
+    "view_rotation_deg": 0,      # turn every track clockwise by this much so its bottom faces where you sit
 }
 
 
@@ -334,8 +335,9 @@ def finish(name, design_xy, outdir, rotate_deg=0.0, tol_mm=0.5, header=(), meta=
     Returns the report dict (also written to <name>_report.json)."""
     os.makedirs(outdir, exist_ok=True)
     xy = np.asarray(design_xy, float)
-    if rotate_deg:
-        xy = rotate(xy, rotate_deg)
+    view = float(SET.get("view_rotation_deg", 0) or 0)     # the table's standing orientation
+    if rotate_deg or view:
+        xy = rotate(xy, rotate_deg + view)
     xy = snap_endpoints(xy)
     rr = np.hypot(xy[:, 0], xy[:, 1])
     over = rr > 1
@@ -349,10 +351,11 @@ def finish(name, design_xy, outdir, rotate_deg=0.0, tol_mm=0.5, header=(), meta=
     size = write_thr(base + ".thr", th, r,
                      [name, *header, est, "Sisyphus-Sand-Track-Studio (MIT) github.com/joe-rap"])
     write_svg(base + ".svg", polar_to_xy(th, r))
-    preview(base + "_preview.png", th, r)
+    preview(base + "_preview.png", th - math.radians(view), r)   # shown as seen from the viewing side
     rep = validate(th, r, dense, thr_path=base + ".thr")
     rep.update({"name": name, "file_kb": round(size / 1024, 1), "estimate": est,
-                "estimate_s": round(estimate_seconds(th, r)), "address": SET["address"]})
+                "estimate_s": round(estimate_seconds(th, r)), "address": SET["address"],
+                "view_rotation_deg": view})
     if meta:
         rep.update(meta)
     with open(base + "_report.json", "w") as f:

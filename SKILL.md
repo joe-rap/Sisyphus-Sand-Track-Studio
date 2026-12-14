@@ -90,8 +90,14 @@ pillow, scikit-image, matplotlib, Hershey-Fonts (single-stroke lettering), svgel
 - Never past the rim; ≤ 25,000 points (aim ≤ 15,000); every line must parse
   (the scripts check all of this and print `CHECK FAILED` otherwise; never deliver a
   failed file).
-- Orientation: theta 0 = the top of the picture = the table's 0° (Sandify's convention).
-  If it appears rotated on the user's table, rebuild with `--rotate <clockwise degrees>`.
+- **Orientation:** theta 0 = the top of the picture = the table's 0° (Sandify's
+  convention). Which side of the room that is depends on how the table stands. If
+  pictures face the wrong way for the people looking at them, set `view_rotation_deg`
+  in `settings.json` once (clockwise degrees; **180** if designs read upside down from
+  the main seat) and every track is turned from then on; the preview still shows the
+  picture upright, as seen from that seat. `--rotate <clockwise degrees>` turns a single
+  track on top of that. Ask the user which side they view from the first time a design
+  has a clear top and bottom.
 
 ## 4. Build
 
