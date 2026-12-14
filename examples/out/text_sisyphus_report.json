@@ -1,5 +1,5 @@
 {
- "points": 362,
+ "points": 342,
  "start_rho": 1.0,
  "end_rho": 1.0,
  "type": "1->1",
@@ -11,12 +11,12 @@
  "unparseable_lines": 0,
  "ok": true,
  "name": "text_sisyphus",
- "file_kb": 5.9,
- "estimate": "Estimated time on your speed, Erase = 55:37: 0:07:44",
- "estimate_s": 464,
+ "file_kb": 5.8,
+ "estimate": "Estimated time on your speed, Erase = 55:37: 0:07:34",
+ "estimate_s": 454,
  "address": "http://sisyphus.local",
  "method": "text (single-stroke)",
- "cap_height_mm": 77.6,
+ "cap_height_mm": 74.0,
  "ripple_share": 0.0,
  "lines": [
   "SISYPHUS"

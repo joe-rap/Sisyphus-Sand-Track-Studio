@@ -132,6 +132,10 @@ calibration.
 
 ## What's new
 
+**v1.2 (Dec 2026): letters that survive the ball.** A real run showed T reading as "I":
+the ball trails its magnet, so short side strokes were never drawn. Letter arms are now
+longer and the preview models the lag, so it shows what the sand will show.
+
 **v1.1 (Dec 2026): legible text, filled shapes, badges, calibrated to real sand.** Text
 uses a single-stroke plotter font sized for the ball, curved text rings frame a centre
 picture, silhouettes can be filled (wavy or straight rows), and the preview now matches

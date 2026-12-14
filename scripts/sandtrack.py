@@ -23,6 +23,7 @@ DEFAULTS = {
     # 36" Sisyphus Metal / Hardwood Coffee Table: 27.25" visible sand -> 346 mm radius
     "sand_radius_mm": 346.0,
     "groove_mm": 4.7,             # spacing of the Erase grooves (measured from a ruler photo, 36" table)
+    "lag_mm": 5.0,                # how far the ball trails its magnet (estimated from photos of lettering)
     "line_mm": 12.0,              # width of the trough one pass of the ball leaves (measured, ~ball width)
     "address": "http://sisyphus.local",
     "erase_time": "55:37",        # stopwatch time of the factory Erase at YOUR speed
@@ -254,11 +255,13 @@ def validate(th, r, design_xy=None, max_points=25000, thr_path=None):
 
 
 # ------------------------------------------------------------------ preview
-def preview(path, th, r, title=None, px=1400, ball_smooth_mm=2.5, erase=True):
+def preview(path, th, r, title=None, px=1400, ball_smooth_mm=1.5, erase=True):
     """Approximate the finished sand, calibrated against photos of a real 36" table:
     a fresh Erase leaves fine concentric grooves ~groove_mm apart, and every pass of the
     ball cuts a trough ~line_mm wide (about the ball's width) with a bright ridge on each
-    side, wiping what was under it. Lines show at full strength whichever way they run
+    side, wiping what was under it. The ball trails its magnet by ~lag_mm, like a weight
+    on a short string, so corners are cut and a short out-and-back stroke is barely drawn:
+    a T bar 12 mm either side of its stem disappears, as it did in sand. Lines show at full strength whichever way they run
     (a ring is as visible as a spoke). Passes closer together than line_mm overlap, which
     is why tight rows read as fine stripes. This is a model, not a photograph."""
     import matplotlib
@@ -268,6 +271,17 @@ def preview(path, th, r, title=None, px=1400, ball_smooth_mm=2.5, erase=True):
     from matplotlib.patches import Circle
     from scipy.ndimage import gaussian_filter1d
     mp = machine_path(th, r, step=mm(0.5))
+    lag = mm(SET.get("lag_mm", 5.0))
+    if lag > 0:                                   # the ball follows its magnet like a weight on a short string
+        b = mp[0].copy()
+        out = np.empty_like(mp)
+        for i in range(len(mp)):
+            v = mp[i] - b
+            d = math.hypot(v[0], v[1])
+            if d > lag:
+                b = mp[i] - v * (lag / d)
+            out[i] = b
+        mp = out
     if ball_smooth_mm:
         sig = ball_smooth_mm / 0.5
         mp = np.column_stack([gaussian_filter1d(mp[:, 0], sig, mode="nearest"),
@@ -291,7 +305,7 @@ def preview(path, th, r, title=None, px=1400, ball_smooth_mm=2.5, erase=True):
     segs, cols, lws = [], [], []
     for i in range(0, len(mp) - 1, n):
         segs += [mp[i:i + n + 1], mp[max(i - 3, 0):i + n + 1]]   # ridge, then trough (overlapping the seam)
-        cols += ["#efe5cd", "#a39069"]; lws += [w * pt, (w - 4.5) * pt]
+        cols += ["#efe5cd", "#a39069"]; lws += [w * pt, (w - 3.0) * pt]
     lc = LineCollection(segs, colors=cols, linewidths=lws, capstyle="butt", joinstyle="round", zorder=2)
     lc.set_clip_path(disc)
     ax.add_collection(lc)

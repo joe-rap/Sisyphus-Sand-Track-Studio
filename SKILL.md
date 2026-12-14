@@ -64,9 +64,11 @@ pillow, scikit-image, matplotlib, Hershey-Fonts (single-stroke lettering), svgel
   - **A line shows at full strength whichever way it runs.** A ring is as visible as a
     spoke: a single concentric line does *not* melt into the Erase grooves. Guide lines,
     connectors and entry lines are all visible parts of the picture, so design them in.
-  - Only re-ploughing a whole band with a tight spiral (~5 mm apart) looks like Erase
-    again; that is how the scripts move between parts of a design (first verified use is
-    still pending: if a band shows, say so and adjust).
+  - **The ball trails its magnet by a few millimetres** (about 5), like a weight on a
+    short string. Corners are cut, and a short out-and-back side stroke is barely drawn:
+    a T bar 12 mm either side of its stem vanished completely and the T read as "I".
+  - Re-ploughing a whole band with a tight spiral (~5 mm apart) gives even concentric
+    grooves, slightly bolder than Erase: it reads as a calm textured band (seen in sand).
 - **Ink = rippled sand, background = calm grooves.** Contrast comes from *texture
   difference* and from single bold lines. "Ink" is whatever differs from the image
   border; flip with `--polarity light|dark`.
@@ -126,9 +128,13 @@ Text is the easiest thing to make unreadable in sand. These rules are built into
 - **Room between strokes:** letter spacing is the same on every line and wide enough
   that neighbouring letters do not merge; W and M are drawn wider; ≥ 14 mm between
   letter tops and any other line.
+- **Side strokes must be long.** A side stroke only reads if the ball ends up at least
+  ~18 mm from the stem's centre (one line-width clear of the stem's own trough). So T,
+  E, F, L and G are drawn with longer arms than the font's, and every free stroke end is
+  extended 5 mm to make up for the ball's lag. In custom lettering or line art, treat any
+  dead-end branch shorter than ~25 mm as lost.
 - **Punctuation:** dots are small loops the ball turns into a round pit; "!" is a wedge
-  over a dot; a comma is a dot with a tail. (Dots and "!" have not been run in sand yet:
-  check them on the first real piece.)
+  over a dot; a comma is a dot with a tail (all seen in sand; they read, small).
 - **Curved text (badges):** `--ring-top` reads clockwise across the top, standing on the
   inner ring; `--ring-bottom` reads left to right along the bottom, tops toward the
   centre. Ring text is upper-cased (`--keep-case` to stop that). The band sits as far out
@@ -161,8 +167,9 @@ finish with `sandtrack.finish(name, xy, outdir, meta=...)`. Same checks, same ou
    Is anything important lost? Any stray connector? Fix and rebuild before showing.
    For text, also check a high-resolution crop (section 4, Text) and every letter:
    E vs F, L vs I, T bars, O vs Q, dots present.
-   The preview is calibrated to photos of real sand (12 mm lines over Erase grooves);
-   it is still a model, so say so when a detail is borderline.
+   The preview is calibrated to photos of real sand (12 mm lines over Erase grooves,
+   the ball trailing its magnet); it is still a model, so say so when a detail is
+   borderline. If a letter's arm looks stubby in the preview it will be gone in sand.
 3. Run time: if over ~2 hours, say so and offer a faster variant (bold texture,
    `spiral` instead of `rows`, fewer rings, smaller rippled area).
 

@@ -48,6 +48,23 @@ STEP_MM = 0.5               # sampling of every stroke
 WELD_MM = 0.6               # strokes closer than this are joined
 _HF = None
 
+LAG_MM = 5.0                # the ball trails its magnet by about this much (estimated from sand photos)
+ARM_MM = 18.0               # a side stroke must reach this far from its stem's centre to read
+
+# Seen in sand: the ball is dragged by a magnet and trails it by a few mm, and its trough is
+# ~12 mm wide. A short dead-end side stroke (a T bar 12 mm either side of the stem) is
+# never really drawn: the ball barely leaves the stem and the letter reads as "I".
+# So (1) every free stroke end is extended by LAG_MM, and (2) these letters get arms that
+# reach at least ARM_MM from the stem. a = ARM_MM in font units.
+ARMS = {
+    "T": lambda g, a: [[(max(a, 7), 21), (max(a, 7), 0)], [(0, 21), (2 * max(a, 7), 21)]],
+    "E": lambda g, a: [[(0, 21), (0, 0)], [(0, 21), (max(a, 13), 21)], [(0, 11), (max(a - 2, 9), 11)], [(0, 0), (max(a, 13), 0)]],
+    "F": lambda g, a: [[(0, 21), (0, 0)], [(0, 21), (max(a, 13), 21)], [(0, 11), (max(a - 2, 9), 11)]],
+    "G": lambda g, a: [np.vstack([g[0][:-2], [(15, 5), (15, 10)]]), [(15, 10), (15 - min(max(0.7 * a, 5), 8.5), 10)]],
+    "L": lambda g, a: [[(0, 21), (0, 0)], [(0, 0), (max(a, 12), 0)]],
+    "Q": lambda g, a: [g[0], [(8, 6), (18, -4)]],
+}
+
 
 def _font():
     global _HF
@@ -92,6 +109,9 @@ def strokes(text, u_mm, track=TRACK, style="rail"):
         x0 = min(s[:, 0].min() for s in raw)
         wide = 1.35 if ch in "WMwm" else 1.0          # four strokes side by side need room for a 12 mm trough each
         raw = [(s - [x0, 0]) * [wide, 1] for s in raw]
+        if ch in ARMS:                                # short arms redrawn long enough to survive the ball
+            raw = [np.array(p, float) for p in ARMS[ch](raw, ARM_MM / u_mm)]
+        raw = _extend_free_ends(raw, LAG_MM / u_mm)
         lines = [s for s in raw if (s.max(0) - s.min(0)).max() > 3.0]
         dots = [s.mean(0) for s in raw if (s.max(0) - s.min(0)).max() <= 3.0]
         g = []
@@ -130,6 +150,29 @@ def strokes(text, u_mm, track=TRACK, style="rail"):
         out += g
         x += (xs.max() - xs.min()) + 6.0 + track * CAP_UNITS
     return out, max(x - track * CAP_UNITS - 6.0, 1.0)
+
+
+def _extend_free_ends(g, ext):
+    """Lengthen every free stroke end by ext (font units) so the ball, which trails its
+    magnet, still reaches the intended end. Ends on the baseline (they meet the guide
+    line), ends that touch another stroke, and closed loops are left alone."""
+    out = []
+    for k, p in enumerate(g):
+        p = np.asarray(p, float)
+        if len(p) < 2 or np.hypot(*(p[0] - p[-1])) < 0.5:
+            out.append(p); continue
+        others = [np.asarray(q, float) for j, q in enumerate(g) if j != k]
+        dense = np.vstack([_resample(q, 0.5) for q in others]) if others else np.zeros((0, 2))
+        for end in (0, -1):
+            e, nb = p[end], p[1 if end == 0 else -2]
+            touching = len(dense) and np.hypot(*(dense - e).T).min() < 1.0
+            if e[1] <= 1.0 or touching:
+                continue
+            d = e - nb
+            tip = e + d / (np.hypot(*d) + 1e-9) * ext
+            p = np.vstack([tip, p]) if end == 0 else np.vstack([p, tip])
+        out.append(p)
+    return out
 
 
 def _stem(g, base):

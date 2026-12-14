@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.2 (2026-12-13): letters that survive the ball's lag
+
+The first full badge run in sand showed every **T reading as "I"** and **G as "C"**: the
+track contained the T bars, but the table never really drew them.
+
+- **Cause, measured from the photos:** the ball trails its magnet by a few millimetres and
+  its trough is 12 mm wide, so a short out-and-back side stroke (a T bar 12 mm either side
+  of the stem) barely moves the ball off the stem.
+- **Fix in the lettering:** T, E, F, L and G are drawn with arms that reach at least 18 mm
+  from the stem, and every free stroke end is extended 5 mm to make up for the lag.
+- **Fix in the preview:** it now moves the ball like a weight on a short string behind the
+  magnet (`lag_mm`, default 5), so a stroke that will not survive looks stubby or missing
+  in the preview too. The old preview showed those T bars as if they were fine.
+- **Confirmed in sand by the same run:** wavy fill, visible guide rings, four-point stars,
+  dots, commas and "!", wider W and M, the rim start (no transit line), and the tight
+  spiral bands between parts (they read as a calm, slightly bolder ring texture).
+- `SKILL.md`: new rule that a dead-end side stroke shorter than ~25 mm is lost.
+
 ## v1.1 (2026-12-10): legible text, filled shapes, badges, calibrated to real sand
 
 Built after a real job (a party sign whose first lettering was unreadable), then
@@ -55,10 +73,9 @@ two ways and two fill swatches, photographed with a ruler.
 - New examples: `text_two_lines`, `crescent_fill`, `badge_movie_night`. All 10 pass
   `examples/build_examples.py`.
 
-### Not yet verified in sand
-- The tight spirals that move between parts of a badge, dots and "!" marks, and the
-  run-time estimate for designs with many straight lines (one loosely timed run came out
-  longer than estimated).
+### Not yet verified in sand (at v1.1)
+- The run-time estimate for designs with many straight lines (one loosely timed run came
+  out longer than estimated). The spiral bands and punctuation were confirmed in v1.2.
 
 ## v1.0 (2026-12-08): first release
 - Image, SVG, text and pattern input; trace, spiral, rings and rows methods.
