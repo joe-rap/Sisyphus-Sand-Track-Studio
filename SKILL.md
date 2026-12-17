@@ -98,6 +98,20 @@ pillow, scikit-image, matplotlib, Hershey-Fonts (single-stroke lettering), svgel
   picture upright, as seen from that seat. `--rotate <clockwise degrees>` turns a single
   track on top of that. Ask the user which side they view from the first time a design
   has a clear top and bottom.
+- **Orientation only holds with Force Orientation on.** The table has a per-track
+  setting, **Force Orientation** ("makes the track always play with the same up
+  direction"). It is off by default, and with it off the table starts the track at
+  whatever angle the ball is at, so the same file can come out at any angle and no
+  rotation in the file can correct it (seen on a real table: three tracks with the same
+  180° turn came out at three different angles). Every track with words or a clear top
+  must be played with it ticked; say so at every delivery.
+- **Never assume which way 0° faces: measure it.** For a new table, or after one is
+  moved, run `python orientation_test.py` (an arrow pointing to the picture's top plus
+  the word UP, built with no rotation), have the user play it with Force Orientation on
+  and say where the arrow points from their main seat. Arrow away from them → 0;
+  toward them → 180; to their right → 270; to their left → 90. Save the result as
+  `view_rotation_deg`. If pictures come out turned, check Force Orientation first, then
+  re-run the test; do not change the rotation on a guess.
 
 ## 4. Build
 
@@ -212,7 +226,7 @@ shape then relies on its outline).
 3. The three-line block printed by `make_track.py`, verbatim:
    - `**Estimated time on <speed>, Erase = <time>: H:MM:SS** (±6%; the app's own timer may show much longer)`
    - `Track: <start> → <end> · N points · KB · run an Erase first`
-   - `Upload: [address](address) → Settings → Advanced → Upload → wait for the thumbnail → Save`
+   - `Upload: [address](address) → Settings → Advanced → Upload → wait for the thumbnail → Save → in the track's settings tick **Force Orientation**`
 4. One line on anything lost or approximated, if any.
 
 ## 8. Upload & play (tell users when they ask)
@@ -221,8 +235,13 @@ shape then relies on its outline).
   Wi-Fi** → Settings → Advanced → Upload → wait for the thumbnail → **Save**.
 - If `sisyphus.local` drops or won't load, use the table's IP (router app, or
   `ping -c 1 sisyphus.local` on a Mac).
-- Put an **Erase** before each track in a playlist. To keep a finished picture, turn on
-  **Pause between tracks** (Loop alone does not stop the next track).
+- After saving, open the track's settings on the table and tick **Force Orientation**
+  for anything with words or a clear top and bottom. Without it the picture comes out
+  at an unpredictable angle.
+- Every track needs an Erase first: either tick **Erase Before Playing** in the track's
+  settings, or put an **Erase** before it in the playlist. Not both, or the table
+  erases twice. To keep a finished picture, turn on **Pause between tracks** (Loop
+  alone does not stop the next track).
 - The app's countdown is reliable for spinning-heavy tracks (Erase) but can overstate
   ripple-heavy tracks by up to ~2.4×. Trust this skill's estimate.
 
