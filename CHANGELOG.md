@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.2.2 (2026-12-16): Force Orientation
+
+- Found on a real table: a track only keeps its direction when **Force Orientation** is
+  ticked in that track's settings on the table. With it off, the table draws the track at
+  whatever angle the ball happens to be, so no rotation in the file can fix it (three
+  tracks built with the same 180° turn came out at three different angles).
+- The upload line every delivery prints now ends with "tick Force Orientation".
+- New `scripts/orientation_test.py`: a short track (an arrow and the word UP, built with
+  no rotation). Play it with Force Orientation on, see where the arrow points, and set
+  `view_rotation_deg` from that instead of guessing.
+- Upload notes now cover **Erase Before Playing** versus an Erase in the playlist.
+
 ## v1.2.1 (2026-12-13): standing table orientation
 
 - New `view_rotation_deg` in `settings.json`: turns every track clockwise by that amount,

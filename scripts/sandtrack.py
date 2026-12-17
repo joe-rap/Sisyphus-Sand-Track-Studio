@@ -371,5 +371,5 @@ def output_block(rep):
     return "\n".join([
         f"**{rep['estimate']}** (±6%; the app's own timer may show much longer)",
         f"Track: {start} → {end} · {rep['points']:,} points · {rep['file_kb']} KB · run an Erase first",
-        f"Upload: [{a}]({a}) → Settings → Advanced → Upload → wait for the thumbnail → Save",
+        f"Upload: [{a}]({a}) → Settings → Advanced → Upload → wait for the thumbnail → Save → in the track's settings tick **Force Orientation**",
     ])

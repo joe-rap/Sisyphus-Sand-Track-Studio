@@ -90,7 +90,7 @@ Every result ends with:
 ```
 Estimated time on ~27% speed, Erase = 55:37: 0:46:32 (±6%)
 Track: rim → centre · 3,653 points · 60 KB · run an Erase first
-Upload: http://sisyphus.local → Settings → Advanced → Upload → wait for the thumbnail → Save
+Upload: http://sisyphus.local → Settings → Advanced → Upload → wait for the thumbnail → Save → in the track's settings tick Force Orientation
 ```
 
 ## Settings
@@ -105,7 +105,14 @@ Copy `settings.example.json` to `settings.json`, or just tell Claude these value
 | `sand_radius_mm` | Visible sand radius. The 36" coffee tables have 27.25" of sand, which is 346 mm. | `346` |
 | `texture` | `ask`, `bold` or `fine` | `ask` |
 | `fill` | Filled shapes: `ask`, `wavy` or `straight` | `ask` |
-| `view_rotation_deg` | Turns every track clockwise so pictures face where you sit (`180` if they read upside down from your seat) | `0` |
+| `view_rotation_deg` | Turns every track clockwise so pictures face where you sit. Measure it with `scripts/orientation_test.py`; it only takes effect when **Force Orientation** is ticked for the track on the table. | `0` |
+
+**Getting pictures the right way up:** on the table, each track has a **Force
+Orientation** setting, off by default. With it off the table draws a track at whatever
+angle the ball happens to be, so words and pictures come out turned by a different amount
+every time. Tick it for every track with a clear top. Then run
+`python scripts/orientation_test.py` once, play the result with Force Orientation on, and
+set `view_rotation_deg` from where its arrow points (the script prints the table).
 
 **Calibrating your speed:** play the factory Erase and time it with a stopwatch, from
 when the ball starts moving to when it stops. Enter that time. That's the whole
